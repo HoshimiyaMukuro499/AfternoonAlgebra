@@ -1369,23 +1369,27 @@ func _show_tutorial_visuals():
 			if cnt > 0:
 				ex = ex / cnt
 				hex_grid.set_tut_cell_highlight([ex], Color(0.2, 1.0, 0.3, 0.5))
-
 # 重新开始当前教程步骤（弹珠死亡时调用）
 func _restart_tutorial_step():
 	if not tutorial_mode:
 		return
 	if ui:
 		ui.update_message("哎呀！你的弹珠掉出棋盘了……没关系，我们重新来过~")
-	if is_inside_tree():
-		await get_tree().create_timer(2.0).timeout
-	
+
+	# 使用call_deferred延迟重建，避免在信号回调中修改棋盘
+	call_deferred("_do_restart_tutorial")
+
+func _do_restart_tutorial():
+	if not tutorial_mode:
+		return
 	# 清理棋盘
 	for marble in all_marbles:
 		if is_instance_valid(marble):
 			marble.queue_free()
 	all_marbles.clear()
 	hex_grid.marbles.clear()
-	
+	hex_grid.clear_tut_visuals()
+
 	# 重建教程棋盘
 	var marbles = BoardInitializer.create_tutorial_board(tutorial_chapter, hex_grid)
 	for m in marbles:
@@ -1396,11 +1400,11 @@ func _restart_tutorial_step():
 				c += 1
 		m.label_index = c
 		m.update_label()
-	
+
 	_adjust_marble_visuals()
 	for marble in all_marbles:
 		marble.tree_exited.connect(_on_marble_freed.bind(marble))
-	
+
 	# 重置回合
 	selected_marble = null
 	selected_direction = -1
