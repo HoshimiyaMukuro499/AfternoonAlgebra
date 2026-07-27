@@ -21,6 +21,11 @@ var ai_teams: Array[int] = []  # AI 控制的阵营列表
 var ai_strategies: Dictionary = {}  # camp -> AI策略实例
 var _ai_pending: bool = false  # 防止重复触发 AI
 
+# 教程模式变量
+var tutorial_mode: bool = false        # 是否处于教程模式
+var tutorial_chapter: int = -1         # 当前教程章节（-1 = 非教程模式）
+var _tutorial_hints_shown: Dictionary = {}  # 已显示的教程提示
+
 enum TurnState {
 	IDLE,
 	MARBLE_SELECTED,
@@ -1143,7 +1148,8 @@ func _on_marble_died(marble: Marble2D):
 	var color_name = MarbleConst.COLOR_NAMES.get(marble.color, "?")
 	_death_log.append("弹珠死亡：%s%s 阵亡" % [camp_name, color_name])
 
-# 新手文档环节
+# ── 教程系统 ──
+# 新手文档环节（教程场景 → 游戏）
 func show_tutorial():
 	# 加载教程场景
 	var tutorial_scene = load("res://UI/Tutorial.tscn")
@@ -1151,12 +1157,80 @@ func show_tutorial():
 		push_error("无法加载教程场景")
 		start_turn()
 		return
-	
+
 	var tutorial_instance = tutorial_scene.instantiate()
 	add_child(tutorial_instance)
-	
+
 	# 连接信号
 	tutorial_instance.tutorial_finished.connect(_on_tutorial_finished)
+
+# 进入教程实战模式（在当前游戏中创建教学棋盘）
+func start_tutorial_chapter(chapter: int) -> void:
+	tutorial_mode = true
+	tutorial_chapter = chapter
+
+	# 清除现有弹珠
+	for marble in all_marbles:
+		if is_instance_valid(marble):
+			marble.queue_free()
+	all_marbles.clear()
+	hex_grid.marbles.clear()
+
+	# 使用预设创建教程棋盘
+	var marbles = BoardInitializer.create_tutorial_board(chapter, hex_grid)
+	for m in marbles:
+		all_marbles.append(m)
+		m.label_index = all_marbles.size()
+		m.update_label()
+
+	# 跳过选珠阶段，直接开始
+	setup_phase_active = false
+	setup_state = SetupState.FINISHED
+
+	# 显示教程提示
+	_show_tutorial_hint(chapter)
+
+	# 开始回合
+	current_team = MarbleConst.Camp.RED
+	turn_number = 0
+	start_turn()
+
+# 显示教程章节对应的上下文提示
+func _show_tutorial_hint(chapter: int) -> void:
+	var hint_key = "ch%d" % chapter
+	if _tutorial_hints_shown.get(hint_key, false):
+		return
+	_tutorial_hints_shown[hint_key] = true
+
+	var hints = {
+		0: "教程·白球基础：点击白球→选方向→按1~5数字键选力度。右键可取消操作。",
+		1: "教程·碰撞：用力度2撞向敌方弹珠，观察动能传递——撞的人停下，被撞的继续飞！",
+		2: "教程·蓝球：选中蓝球后选方向，注意随从预览位置。随从出界=蓝球死亡！",
+		3: "教程·绿球：移动绿球到敌人中间停下，推挤会自动触发。注意别误伤队友！",
+		4: "教程·红球：先按1~4选步数，然后每步选一个方向。可以随时转弯折返！",
+		5: "教程·黑球：先点敌方弹珠→再点大致方向。方向有±60°随机偏移！",
+		6: "教程·黄球：主动撞向敌人送死，然后选一个队友获得永久增益！",
+	}
+	var hint = hints.get(chapter, "教程模式已开启")
+	if ui:
+		ui.update_message(hint)
+
+# 退出教程模式
+func exit_tutorial_mode() -> void:
+	tutorial_mode = false
+	tutorial_chapter = -1
+	_tutorial_hints_shown.clear()
+
+	# 清除教程弹珠，重新开始正常游戏
+	for marble in all_marbles:
+		if is_instance_valid(marble):
+			marble.queue_free()
+	all_marbles.clear()
+	hex_grid.marbles.clear()
+
+	# 返回到教程选择界面
+	get_tree().change_scene_to_file("res://UI/Tutorial.tscn")
+
 
 func _on_tutorial_finished():
 	# 跳转到主游戏场景
