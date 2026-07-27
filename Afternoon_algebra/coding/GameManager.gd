@@ -153,7 +153,9 @@ func _input(event):
 		return
 	if event is InputEventKey and event.pressed and event.keycode == KEY_ESCAPE:
 		exit_tutorial_mode()
-		accept_event()
+		var vp = get_viewport()
+		if vp:
+			vp.set_input_as_handled()
 
 func _ready():
 	hex_grid = $HexGrid2D
