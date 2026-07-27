@@ -114,8 +114,47 @@ func clear_highlights():
 	highlight_positions.clear()
 	queue_redraw()
 
-func _draw():
-	if highlight_positions.size() > 0:
-		for pos in highlight_positions:
-			var world_pos = hex_to_world(int(pos.x), int(pos.y))
-			draw_circle(world_pos, cell_size * 0.4, highlight_color)
+
+	# ── 教程视觉辅助 ──
+	var tut_cells: Array = []      # [[Vector2, Color], ...]
+	var tut_arrows: Array = []     # [[from, to, Color], ...]
+
+	func set_tut_cell_highlight(cells: Array, col: Color = Color(0.3, 0.7, 1.0, 0.35)):
+		tut_cells.clear()
+		for c in cells:
+			tut_cells.append([c, col])
+		queue_redraw()
+
+	func set_tut_arrow(from_hex: Vector2, to_hex: Vector2, col: Color = Color(1, 0.85, 0, 0.7)):
+		tut_arrows.clear()
+		tut_arrows.append([from_hex, to_hex, col])
+		queue_redraw()
+
+	func clear_tut_visuals():
+		tut_cells.clear()
+		tut_arrows.clear()
+		queue_redraw()
+
+	func _draw_arrow(from_hex: Vector2, to_hex: Vector2, col: Color):
+		var from_wp = hex_to_world(int(from_hex.x), int(from_hex.y))
+		var to_wp = hex_to_world(int(to_hex.x), int(to_hex.y))
+		var dir = (to_wp - from_wp).normalized()
+		var tip = to_wp - dir * cell_size * 0.35
+		draw_line(from_wp + dir * cell_size * 0.3, tip, col, 3.0)
+		var perp = Vector2(-dir.y, dir.x)
+		draw_colored_polygon(PackedVector2Array([
+			tip + dir * cell_size * 0.35,
+			tip - dir * cell_size * 0.15 + perp * cell_size * 0.2,
+			tip - dir * cell_size * 0.15 - perp * cell_size * 0.2,
+		]), col)
+
+	func _draw():
+		if highlight_positions.size() > 0:
+			for pos in highlight_positions:
+				var world_pos = hex_to_world(int(pos.x), int(pos.y))
+				draw_circle(world_pos, cell_size * 0.4, highlight_color)
+		for arr in tut_arrows:
+			_draw_arrow(arr[0], arr[1], arr[2])
+		for h in tut_cells:
+			var wp = hex_to_world(int(h[0].x), int(h[0].y))
+			draw_circle(wp, cell_size * 0.45, h[1])

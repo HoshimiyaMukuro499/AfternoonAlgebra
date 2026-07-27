@@ -1161,6 +1161,9 @@ func _on_marble_died(marble: Marble2D):
 		return
 	if tutorial_mode and marble.camp != current_team:
 		_try_advance_tutorial("enemy_died")
+	elif tutorial_mode and marble.camp == current_team:
+		_restart_tutorial_step()
+		return
 	if not is_instance_valid(marble):
 		return
 	var camp_name = "红方" if marble.camp == MarbleConst.Camp.RED else "蓝方"
@@ -1216,6 +1219,9 @@ func _show_tutorial_step_msg():
 	var msg = step.get("msg", "")
 	_tutorial_waiting_for = step.get("wait", "auto")
 	_tutorial_free_play = (_tutorial_waiting_for == "free_play")
+	if hex_grid:
+		hex_grid.clear_tut_visuals()
+	_show_tutorial_visuals()
 	if ui:
 		var txt = msg
 		if tutorial_step == 0:
@@ -1260,6 +1266,159 @@ func _try_advance_tutorial(action: String, data = null) -> bool:
 	if matched:
 		_advance_tutorial_step()
 	return matched
+
+
+# 根据当前步骤的hint字段设置棋盘视觉提示
+func _show_tutorial_visuals():
+	if not tutorial_mode or tutorial_step >= tutorial_steps.size():
+		return
+	if hex_grid:
+		hex_grid.clear_tut_visuals()
+	var step = tutorial_steps[tutorial_step]
+	var hint = step.get("hint", "")
+	if hint == "":
+		return
+
+	# glow_marble: 高亮目标弹珠的相邻格子
+	if hint == "glow_marble":
+		var target = null
+		for m in all_marbles:
+			if is_instance_valid(m) and m.is_alive and m.camp == current_team:
+				target = m
+				break
+		if target:
+			var hx = target.get_current_hex()
+			var cells = []
+			for d in range(6):
+				cells.append(hx + target.get_neighbor_hex(Vector2.ZERO, d) - Vector2.ZERO)
+			# Actually use neighbor offsets directly
+			cells.clear()
+			for d in range(6):
+				var nb = _get_neighbor(hx, d)
+				if not hex_grid.is_out_of_bounds(int(nb.x), int(nb.y)):
+					cells.append(nb)
+			hex_grid.set_tut_cell_highlight(cells, Color(0.3, 0.7, 1.0, 0.3))
+
+	# highlight_neighbors: 高亮已选弹珠的6个相邻格
+	elif hint == "highlight_neighbors" and selected_marble:
+		var hx = selected_marble.get_current_hex()
+		var cells = []
+		for d in range(6):
+			var nb = _get_neighbor(hx, d)
+			if not hex_grid.is_out_of_bounds(int(nb.x), int(nb.y)):
+				cells.append(nb)
+		hex_grid.set_tut_cell_highlight(cells, Color(0.3, 0.8, 1.0, 0.4))
+
+	# highlight_enemy: 高亮敌方弹珠
+	elif hint == "highlight_enemy":
+		var cells = []
+		for m in all_marbles:
+			if is_instance_valid(m) and m.is_alive and m.camp != current_team:
+				cells.append(m.get_current_hex())
+		hex_grid.set_tut_cell_highlight(cells, Color(1.0, 0.3, 0.3, 0.45))
+
+	# show_power_path:N: 显示力度路径预览
+	elif hint.begins_with("show_power_path:"):
+		var power = hint.split(":")[1].to_int()
+		if selected_marble and selected_direction >= 0:
+			var hx = selected_marble.get_current_hex()
+			var cur = hx
+			for i in range(power):
+				cur = _get_neighbor(cur, selected_direction)
+				if hex_grid.is_out_of_bounds(int(cur.x), int(cur.y)):
+					break
+			hex_grid.set_tut_arrow(hx, cur, Color(1, 0.85, 0, 0.65))
+			# Also highlight the destination cell
+			hex_grid.set_tut_cell_highlight([cur], Color(1, 0.85, 0, 0.35))
+
+	# highlight_boundary: 高亮边界危险区
+	elif hint == "highlight_boundary":
+		# Don't highlight all boundary cells - just note it in message
+		pass
+
+	# highlight_direction:D: 高亮特定方向
+	elif hint.begins_with("highlight_direction:"):
+		var d = hint.split(":")[1].to_int()
+		if selected_marble:
+			var hx = selected_marble.get_current_hex()
+			var nb = _get_neighbor(hx, d)
+			if not hex_grid.is_out_of_bounds(int(nb.x), int(nb.y)):
+				hex_grid.set_tut_cell_highlight([nb], Color(0.2, 1.0, 0.3, 0.5))
+				hex_grid.set_tut_arrow(hx, nb, Color(0.2, 1.0, 0.3, 0.6))
+
+	# highlight_teammates: 高亮可增益队友
+	elif hint == "highlight_teammates":
+		var cells = []
+		for m in all_marbles:
+			if is_instance_valid(m) and m.is_alive and m.camp == current_team:
+				if m.color != MarbleConst.MarbleColor.WHITE and m.color != MarbleConst.MarbleColor.YELLOW:
+					cells.append(m.get_current_hex())
+		hex_grid.set_tut_cell_highlight(cells, Color(1, 0.85, 0, 0.45))
+
+	# 高亮目标格子（绿球推挤用）
+	elif hint == "highlight_target_cell":
+		if selected_marble:
+			var hx = selected_marble.get_current_hex()
+			# Find the center of the enemy triangle
+			var ex = Vector2.ZERO
+			var cnt = 0
+			for m in all_marbles:
+				if is_instance_valid(m) and m.is_alive and m.camp != current_team:
+					ex += m.get_current_hex()
+					cnt += 1
+			if cnt > 0:
+				ex = ex / cnt
+				hex_grid.set_tut_cell_highlight([ex], Color(0.2, 1.0, 0.3, 0.5))
+
+# 重新开始当前教程步骤（弹珠死亡时调用）
+func _restart_tutorial_step():
+	if not tutorial_mode:
+		return
+	if ui:
+		ui.update_message("哎呀！你的弹珠掉出棋盘了……没关系，我们重新来过~")
+	if is_inside_tree():
+		await get_tree().create_timer(2.0).timeout
+	
+	# 清理棋盘
+	for marble in all_marbles:
+		if is_instance_valid(marble):
+			marble.queue_free()
+	all_marbles.clear()
+	hex_grid.marbles.clear()
+	
+	# 重建教程棋盘
+	var marbles = BoardInitializer.create_tutorial_board(tutorial_chapter, hex_grid)
+	for m in marbles:
+		all_marbles.append(m)
+		var c = 0
+		for o in all_marbles:
+			if o.camp == m.camp:
+				c += 1
+		m.label_index = c
+		m.update_label()
+	
+	_adjust_marble_visuals()
+	for marble in all_marbles:
+		marble.tree_exited.connect(_on_marble_freed.bind(marble))
+	
+	# 重置回合
+	selected_marble = null
+	selected_direction = -1
+	selected_power = 0
+	current_state = TurnState.IDLE
+	current_team = MarbleConst.Camp.RED
+	turn_number = 0
+	start_turn()
+	_show_tutorial_step_msg()
+
+# 辅助：获取邻居坐标
+func _get_neighbor(hex: Vector2, d: int) -> Vector2:
+	var dirs = [
+		Vector2(1, 0), Vector2(0, 1), Vector2(-1, 1),
+		Vector2(-1, 0), Vector2(0, -1), Vector2(1, -1)
+	]
+	return hex + dirs[d]
+
 
 func _advance_tutorial_step():
 	tutorial_step += 1
