@@ -2,80 +2,60 @@
 class_name HexGrid2D
 extends Node2D
 
-# 导出配置，方便在编辑器里调整参数
 @export var grid_radius: int = MarbleConst.GRID_RADIUS
 @export var cell_size: float = MarbleConst.CELL_SIZE
 
-# 棋盘数据：key=六边形坐标(q,r)，value=对应位置的弹珠节点
 var marbles: Dictionary = {}
 
-
-# 把六边形坐标(q,r)转换成2D世界坐标（返回 Vector2）
 func hex_to_world(q: int, r: int) -> Vector2:
-	# 轴对齐六边形坐标转世界坐标公式（使用 2D 平铺布局）
 	var world_x: float = cell_size * (sqrt(3) * q + sqrt(3)/2 * r)
 	var world_y: float = cell_size * (3.0/2 * r)
 	return Vector2(world_x, world_y)
-#与之对应
+
 func world_to_hex(world_pos: Vector2) -> Vector2:
 	var sqrt3 = sqrt(3)
 	var q = (world_pos.x * sqrt3 / 3 - world_pos.y / 3) / cell_size
 	var r = (world_pos.y * 2.0 / 3) / cell_size
 	return Vector2(round(q), round(r))
 
-# 检查六边形坐标是否超出棋盘边界
 func is_out_of_bounds(q: int, r: int) -> bool:
-	# 六边形坐标边界判定规则
 	var s: int = -q - r
 	return abs(q) > grid_radius or abs(r) > grid_radius or abs(s) > grid_radius
 
-
-# 将弹珠放置到指定的六边形坐标上
 func place_marble(marble: Node2D, q: int, r: int) -> void:
-	# 先移除旧位置的记录（如果有的话）
 	if marble.has_meta("hex_pos"):
 		var old_pos: Vector2 = marble.get_meta("hex_pos")
 		marbles.erase(old_pos)
-
-	# 记录新位置并更新弹珠的世界坐标
 	var hex_pos: Vector2 = Vector2(q, r)
 	marbles[hex_pos] = marble
 	marble.set_meta("hex_pos", hex_pos)
 	marble.position = hex_to_world(q, r)
-
-		# 关键修复：如果是 Marble2D 实例，同步其缓存坐标
 	if marble is Marble2D:
 		marble.update_hex_coord(hex_pos)
 
-#这里应该是原来的"辅助功能"
-# 从棋盘上移除指定坐标的弹珠
 func remove_marble(q: int, r: int) -> void:
 	var hex_pos: Vector2 = Vector2(q, r)
 	if marbles.has(hex_pos):
 		marbles.erase(hex_pos)
-		# 辅助方法：根据弹珠节点获取其六边形坐标
+
 func get_marble_hex(marble: Node2D) -> Vector2:
 	if marble.has_meta("hex_pos"):
 		return marble.get_meta("hex_pos")
-	return Vector2.ZERO   # 未放置时返回(0,0)作为默认坐标
+	return Vector2.ZERO
 
-# 辅助方法：获取指定坐标上的弹珠节点
 func get_marble_at(q: int, r: int) -> Node2D:
 	return marbles.get(Vector2(q, r), null)
 
-# 辅助方法：移动弹珠到相邻格子（不检查出界，仅更新内部字典和位置）
 func move_marble(marble: Node2D, from_hex: Vector2, to_hex: Vector2) -> void:
 	marbles.erase(from_hex)
 	marbles[to_hex] = marble
 	marble.set_meta("hex_pos", to_hex)
 	marble.position = hex_to_world(to_hex.x, to_hex.y)
 
-# 辅助方法：根据节点移除弹珠（无需提供坐标）
 func remove_marble_by_node(marble: Node2D) -> void:
 	var hex = get_marble_hex(marble)
 	marbles.erase(hex)
 
-# 选珠阶段区域判定
 func is_in_red_zone(q: int, r: int) -> bool:
 	var s = -q - r
 	var D = max(abs(q), abs(r), abs(s))
@@ -98,63 +78,79 @@ func get_available_positions(camp: int) -> Array:
 				positions.append(Vector2(q, r))
 	return positions
 
-# 高亮显示可放置区域
 var highlight_positions: Array = []
-var highlight_color: Color = Color(0.5, 0.5, 1.0, 0.3)  # 淡蓝色
+var highlight_color: Color = Color(0.5, 0.5, 1.0, 0.3)
 
 func draw_available_positions(camp: int):
 	highlight_positions = get_available_positions(camp)
 	if camp == MarbleConst.Camp.RED:
-		highlight_color = Color(1.0, 0.5, 0.5, 0.3)  # 淡红色
+		highlight_color = Color(1.0, 0.5, 0.5, 0.3)
 	else:
-		highlight_color = Color(0.5, 0.5, 1.0, 0.3)  # 淡蓝色
+		highlight_color = Color(0.5, 0.5, 1.0, 0.3)
 	queue_redraw()
 
 func clear_highlights():
 	highlight_positions.clear()
 	queue_redraw()
 
-# ── 教程视觉辅助 ──
-var tut_cells: Array = []       # [[Vector2, Color], ...]
-var tut_arrows: Array = []      # [[from_hex, to_hex, Color], ...]
+# ── 通用方向高光系统（教程+正式比赛共用） ──
+var dir_highlight_cells: Array = []   # 格子高光 [[Vector2, Color], ...]
+var dir_highlight_lines: Array = []   # 方向连线 [[from, to, Color], ...]  仅用于路径连线，无箭头
 
-func set_tut_cell_highlight(cells: Array, col: Color = Color(0.3, 0.7, 1.0, 0.35)):
-	tut_cells.clear()
+# 高亮弹珠周围的可行走方向（常驻功能）
+func highlight_neighbors(hex: Vector2, col: Color = Color(0.25, 0.65, 1.0, 0.35)):
+	dir_highlight_cells.clear()
+	dir_highlight_lines.clear()
+	var dirs = [Vector2(1,0), Vector2(0,1), Vector2(-1,1), Vector2(-1,0), Vector2(0,-1), Vector2(1,-1)]
+	for d in dirs:
+		var nb = hex + d
+		if not is_out_of_bounds(int(nb.x), int(nb.y)):
+			dir_highlight_cells.append([nb, col])
+	queue_redraw()
+
+# 高亮指定方向上的路径（力度预览）
+func highlight_path(hex: Vector2, direction: int, steps: int, col: Color = Color(0.2, 0.85, 1.0, 0.4)):
+	dir_highlight_cells.clear()
+	dir_highlight_lines.clear()
+	var dirs = [Vector2(1,0), Vector2(0,1), Vector2(-1,1), Vector2(-1,0), Vector2(0,-1), Vector2(1,-1)]
+	var d = dirs[direction]
+	var cur = hex
+	var prev = hex
+	for i in range(steps):
+		cur = cur + d
+		if is_out_of_bounds(int(cur.x), int(cur.y)):
+			break
+		var alpha = col.a * (1.0 - float(i) / float(steps + 1))  # 渐变淡出
+		dir_highlight_cells.append([cur, Color(col.r, col.g, col.b, alpha)])
+		# 连线（无箭头，细线）
+		dir_highlight_lines.append([prev, cur, Color(col.r, col.g, col.b, alpha * 0.6)])
+		prev = cur
+	queue_redraw()
+
+# 高亮特定格子（教程用：标敌人、标目标位置等）
+func highlight_cells(cells: Array, col: Color = Color(1.0, 0.35, 0.35, 0.45)):
+	dir_highlight_cells.clear()
+	dir_highlight_lines.clear()
 	for c in cells:
-		tut_cells.append([c, col])
+		dir_highlight_cells.append([c, col])
 	queue_redraw()
 
-func set_tut_arrow(from_hex: Vector2, to_hex: Vector2, col: Color = Color(1, 0.85, 0, 0.7)):
-	tut_arrows.clear()
-	tut_arrows.append([from_hex, to_hex, col])
+func clear_dir_highlights():
+	dir_highlight_cells.clear()
+	dir_highlight_lines.clear()
 	queue_redraw()
-
-func clear_tut_visuals():
-	tut_cells.clear()
-	tut_arrows.clear()
-	queue_redraw()
-
-func _draw_arrow(from_hex: Vector2, to_hex: Vector2, col: Color):
-	var from_wp = hex_to_world(int(from_hex.x), int(from_hex.y))
-	var to_wp = hex_to_world(int(to_hex.x), int(to_hex.y))
-	var dir = (to_wp - from_wp).normalized()
-	var tip = to_wp - dir * cell_size * 0.35
-	draw_line(from_wp + dir * cell_size * 0.3, tip, col, 3.0)
-	var perp = Vector2(-dir.y, dir.x)
-	var pts = PackedVector2Array()
-	pts.append(tip + dir * cell_size * 0.35)
-	pts.append(tip - dir * cell_size * 0.15 + perp * cell_size * 0.2)
-	pts.append(tip - dir * cell_size * 0.15 - perp * cell_size * 0.2)
-	draw_colored_polygon(pts, col)
 
 func _draw():
 	if highlight_positions.size() > 0:
 		for pos in highlight_positions:
 			var world_pos = hex_to_world(int(pos.x), int(pos.y))
 			draw_circle(world_pos, cell_size * 0.4, highlight_color)
-	# 绘制教程箭头和高亮
-	for arr in tut_arrows:
-		_draw_arrow(arr[0], arr[1], arr[2])
-	for h in tut_cells:
+	# 方向高光格子
+	for h in dir_highlight_cells:
 		var wp = hex_to_world(int(h[0].x), int(h[0].y))
-		draw_circle(wp, cell_size * 0.45, h[1])
+		draw_circle(wp, cell_size * 0.42, h[1])
+	# 方向连线（细线，无箭头）
+	for ln in dir_highlight_lines:
+		var fw = hex_to_world(int(ln[0].x), int(ln[0].y))
+		var tw = hex_to_world(int(ln[1].x), int(ln[1].y))
+		draw_line(fw, tw, ln[2], 2.0)
