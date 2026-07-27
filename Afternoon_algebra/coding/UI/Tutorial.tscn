@@ -1,203 +1,67 @@
 [gd_scene format=3 uid="uid://dp7m5idrhcukr"]
 
 [ext_resource type="Script" uid="uid://ctalc0rabknjr" path="res://UI/Tutorial.gd" id="1"]
-[ext_resource type="FontFile" uid="uid://dvyi48lju62co" path="res://HYPixel11pxU-2.ttf" id="2_qu5wh"]
+[ext_resource type="FontFile" uid="uid://dvyi48lju62co" path="res://HYPixel11pxU-2.ttf" id="font_hypixel"]
 
-[sub_resource type="Theme" id="Theme_qouqw"]
-
-[sub_resource type="FontVariation" id="FontVariation_qu5wh"]
-base_font = ExtResource("2_qu5wh")
-
-[sub_resource type="FontVariation" id="FontVariation_qouqw"]
-base_font = ExtResource("2_qu5wh")
-
-[sub_resource type="FontVariation" id="FontVariation_apw85"]
-base_font = ExtResource("2_qu5wh")
-
-[sub_resource type="FontVariation" id="FontVariation_opivs"]
-base_font = ExtResource("2_qu5wh")
-
-[sub_resource type="FontVariation" id="FontVariation_5wnqk"]
-base_font = ExtResource("2_qu5wh")
-
-[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_bot"]
-bg_color = Color(0.05, 0.05, 0.15, 0.85)
-corner_radius_top_left = 12
-corner_radius_top_right = 12
-corner_radius_bottom_left = 12
-corner_radius_bottom_right = 12
-border_width_left = 2
-border_width_right = 2
-border_width_top = 2
-border_width_bottom = 2
-border_color = Color(0.3, 0.5, 0.8, 0.8)
-
-[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_chapter"]
-bg_color = Color(0.1, 0.1, 0.1, 0.7)
-corner_radius_top_left = 8
-corner_radius_top_right = 8
-corner_radius_bottom_left = 8
-corner_radius_bottom_right = 8
-
-[node name="Tutorial" type="Control" unique_id=262446777]
+[node name="Tutorial" type="Control"]
 layout_mode = 3
 anchors_preset = 15
 anchor_right = 1.0
 anchor_bottom = 1.0
-grow_horizontal = 2
-grow_vertical = 2
 script = ExtResource("1")
 
 ; ── 背景 ──
-[node name="Background" type="ColorRect" parent="."]
+[node name="BG" type="ColorRect" parent="."]
 layout_mode = 0
 offset_right = 1920.0
 offset_bottom = 1080.0
-color = Color(0.02, 0.02, 0.08, 1)
+color = Color(0.03, 0.03, 0.1, 1)
 
-; ── 章节标题标签 ──
-[node name="ChapterTitleLabel" type="Label" parent="."]
-layout_mode = 1
-anchors_preset = -1
-anchor_left = 0.05
-anchor_top = 0.0
-anchor_right = 0.95
-anchor_bottom = 0.0
-offset_left = 0.0
-offset_top = 15.0
-offset_right = 0.0
-offset_bottom = 65.0
-text = "📖 选择教程章节"
-horizontal_alignment = 1
-vertical_alignment = 1
-modulate = Color(1, 1, 1, 1)
-
-; ── Bot表情标签 ──
-[node name="BotEmojiLabel" type="Label" parent="."]
-layout_mode = 1
-anchors_preset = -1
-anchor_left = 0.06
-anchor_top = 0.0
-anchor_right = 0.06
-anchor_bottom = 0.0
-offset_left = 0.0
-offset_top = 100.0
-offset_right = 90.0
-offset_bottom = 170.0
-text = "🤖"
+; ── 标题 ──
+[node name="TitleLabel" type="Label" parent="."]
+layout_mode = 0
+offset_left = 560.0
+offset_top = 45.0
+offset_right = 1360.0
+offset_bottom = 100.0
+text = "弹珠训练营 · 选择章节"
 horizontal_alignment = 1
 vertical_alignment = 1
 
-; ── 弹珠娘图片（右侧） ──
-[node name="Sprite" type="Sprite2D" parent="." unique_id=1226732683]
-position = Vector2(1515, 640)
-scale = Vector2(0.5, 0.5)
+; ── 章节列表 VBoxContainer ──
+[node name="ChapterList" type="VBoxContainer" parent="."]
+layout_mode = 0
+offset_left = 440.0
+offset_top = 160.0
+offset_right = 1480.0
+offset_bottom = 660.0
+theme_override_constants/h_separation = 0
+theme_override_constants/v_separation = 10
+alignment = 1
 
-; ── Bot对话气泡框（包装RichTextLabel） ──
-[node name="BotBubble" type="Panel" parent="."]
-layout_mode = 1
-anchors_preset = -1
-anchor_left = 0.12
-anchor_top = 0.0
-anchor_right = 0.70
-anchor_bottom = 0.0
-offset_left = 0.0
-offset_top = 85.0
-offset_right = 0.0
-offset_bottom = 220.0
+; ── 弹珠娘图片 ──
+[node name="Sprite" type="Sprite2D" parent="."]
+position = Vector2(1550, 440)
+scale = Vector2(0.42, 0.42)
 
-[node name="RichTextLabel" type="RichTextLabel" parent="BotBubble" unique_id=2035809245]
-layout_mode = 1
-anchors_preset = 15
-anchor_right = 1.0
-anchor_bottom = 1.0
-offset_left = 15.0
-offset_top = 10.0
-offset_right = -15.0
-offset_bottom = -10.0
-grow_horizontal = 2
-grow_vertical = 2
-theme = SubResource("Theme_qouqw")
-theme_override_fonts/normal_font = SubResource("FontVariation_qu5wh")
-theme_override_fonts/bold_font = SubResource("FontVariation_qouqw")
-theme_override_fonts/bold_italics_font = SubResource("FontVariation_apw85")
-theme_override_fonts/italics_font = SubResource("FontVariation_opivs")
-theme_override_fonts/mono_font = SubResource("FontVariation_5wnqk")
-bbcode_enabled = true
-fit_content = true
+; ── 提示文字 ──
+[node name="HintLabel" type="Label" parent="."]
+layout_mode = 0
+offset_left = 400.0
+offset_top = 870.0
+offset_right = 1520.0
+offset_bottom = 910.0
+text = "💡 完成前一章解锁下一章  ·  教学在真实棋盘上进行"
+horizontal_alignment = 1
+vertical_alignment = 1
 
-; ── 进度条 ──
-[node name="ProgressBar" type="ProgressBar" parent="."]
-layout_mode = 1
-anchors_preset = -1
-anchor_left = 0.15
-anchor_top = 0.0
-anchor_right = 0.85
-anchor_bottom = 0.0
-offset_left = 0.0
-offset_top = 905.0
-offset_right = 0.0
-offset_bottom = 928.0
-max_value = 100.0
-value = 0.0
-show_percentage = false
+; ── 跳过按钮 ──
+[node name="SkipBtn" type="Button" parent="."]
+layout_mode = 0
+offset_left = 760.0
+offset_top = 930.0
+offset_right = 1160.0
+offset_bottom = 980.0
+text = "开始游戏（跳过教程）"
 
-; ── 章节选择网格 ──
-[node name="ChapterGrid" type="GridContainer" parent="."]
-layout_mode = 1
-anchors_preset = -1
-anchor_left = 0.12
-anchor_top = 0.0
-anchor_right = 0.88
-anchor_bottom = 0.0
-offset_left = 0.0
-offset_top = 80.0
-offset_right = 0.0
-offset_bottom = 880.0
-columns = 1
-theme_override_constants/h_separation = 8
-theme_override_constants/v_separation = 8
-
-; ── 底部导航按钮 ──
-[node name="PrevButton" type="Button" parent="." unique_id=1880354627]
-layout_mode = 1
-anchors_preset = -1
-anchor_left = 0.15
-anchor_top = 0.95000005
-anchor_right = 0.15
-anchor_bottom = 0.95000005
-offset_left = -60.0
-offset_top = -25.0
-offset_right = 60.0
-offset_bottom = 25.0
-text = "← 上一页"
-
-[node name="NextButton" type="Button" parent="." unique_id=1880354628]
-layout_mode = 1
-anchors_preset = -1
-anchor_left = 0.5
-anchor_top = 0.95000005
-anchor_right = 0.5
-anchor_bottom = 0.95000005
-offset_left = -60.0
-offset_top = -25.0
-offset_right = 60.0
-offset_bottom = 25.0
-text = "下一页 →"
-
-[node name="SkipButton" type="Button" parent="." unique_id=1880354629]
-layout_mode = 1
-anchors_preset = -1
-anchor_left = 0.85
-anchor_top = 0.95000005
-anchor_right = 0.85
-anchor_bottom = 0.95000005
-offset_left = -70.0
-offset_top = -25.0
-offset_right = 70.0
-offset_bottom = 25.0
-text = "返回目录"
-
-[connection signal="pressed" from="PrevButton" to="." method="_on_prev_button_pressed"]
-[connection signal="pressed" from="NextButton" to="." method="_on_next_button_pressed"]
-[connection signal="pressed" from="SkipButton" to="." method="_on_skip_button_pressed"]
+[connection signal="pressed" from="SkipBtn" to="." method="_on_skip_pressed"]
