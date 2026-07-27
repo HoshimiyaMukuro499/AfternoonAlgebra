@@ -199,7 +199,7 @@ const CHAPTERS: Array[Dictionary] = [
 ]
 
 # ── UI 节点引用 ──
-@onready var rich_text_label: RichTextLabel = $RichTextLabel
+@onready var rich_text_label: RichTextLabel = $BotBubble/RichTextLabel
 @onready var prev_button: Button = $PrevButton
 @onready var next_button: Button = $NextButton
 @onready var skip_button: Button = $SkipButton

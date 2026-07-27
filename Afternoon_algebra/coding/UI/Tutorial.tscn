@@ -143,7 +143,7 @@ value = 0.0
 show_percentage = false
 
 ; ── 章节选择网格 ──
-[node name="ChapterGrid" type="ScrollContainer" parent="."]
+[node name="ChapterGrid" type="GridContainer" parent="."]
 layout_mode = 1
 anchors_preset = -1
 anchor_left = 0.12
@@ -154,11 +154,6 @@ offset_left = 0.0
 offset_top = 80.0
 offset_right = 0.0
 offset_bottom = 880.0
-horizontal_scroll_mode = 0
-
-[node name="GridContainer" type="GridContainer" parent="ChapterGrid"]
-layout_mode = 2
-size_flags_horizontal = 3
 columns = 1
 theme_override_constants/h_separation = 8
 theme_override_constants/v_separation = 8
