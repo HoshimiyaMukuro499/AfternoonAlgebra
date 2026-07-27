@@ -152,8 +152,6 @@ func _input(event):
 	if not tutorial_mode:
 		return
 	if event is InputEventKey and event.pressed and event.keycode == KEY_ESCAPE:
-		if not _tutorial_free_play or tutorial_step < tutorial_steps.size():
-			pass  # 允许任何时候按Esc退出
 		exit_tutorial_mode()
 		get_viewport().set_input_as_handled()
 
