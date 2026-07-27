@@ -331,7 +331,11 @@ func update_turn(text: String):
 
 func update_message(text: String):
 	if message_label:
-		message_label.text = text
+		var gm = _find_game_manager()
+		if gm and gm.tutorial_mode:
+			message_label.text = text + " | 按 Esc 退出教程"
+		else:
+			message_label.text = text
 	else:
 		push_error("UI.gd: message_label 为 null，无法更新消息")
 

@@ -148,6 +148,15 @@ const FORMATION_NAMES = [
 	"吸功大法阵"
 ]
 
+func _input(event):
+	if not tutorial_mode:
+		return
+	if event is InputEventKey and event.pressed and event.keycode == KEY_ESCAPE:
+		if not _tutorial_free_play or tutorial_step < tutorial_steps.size():
+			pass  # 允许任何时候按Esc退出
+		exit_tutorial_mode()
+		get_viewport().set_input_as_handled()
+
 func _ready():
 	hex_grid = $HexGrid2D
 	
@@ -454,9 +463,11 @@ func start_turn():
 func select_marble(marble):
 	if current_state != TurnState.IDLE or current_state == TurnState.VICTORY: return
 	if marble.camp != current_team or not marble.is_alive: return
-	_try_advance_tutorial("marble_selected")
 	selected_marble = marble
 	selected_marble.highlight()
+	_try_advance_tutorial("marble_selected")
+	if tutorial_mode:
+		_show_tutorial_visuals()
 	
 	# 黑球特殊处理：不能主动移动，进入选择敌方目标模式
 	if marble.color == MarbleConst.MarbleColor.BLACK:
@@ -474,8 +485,10 @@ func select_marble(marble):
 
 func select_direction(direction: int):
 	if current_state != TurnState.MARBLE_SELECTED or current_state == TurnState.VICTORY: return
-	_try_advance_tutorial("direction_selected")
 	selected_direction = direction
+	_try_advance_tutorial("direction_selected")
+	if tutorial_mode:
+		_show_tutorial_visuals()
 	current_state = TurnState.DIRECTION_SELECTED
 	print("已选方向，请选择力度")
 	state_changed.emit(current_state)
@@ -1219,9 +1232,9 @@ func _show_tutorial_step_msg():
 	var msg = step.get("msg", "")
 	_tutorial_waiting_for = step.get("wait", "auto")
 	_tutorial_free_play = (_tutorial_waiting_for == "free_play")
-	if hex_grid:
-		hex_grid.clear_tut_visuals()
+	hex_grid.clear_tut_visuals()
 	_show_tutorial_visuals()
+	call_deferred("_show_tutorial_visuals")
 	if ui:
 		var txt = msg
 		if tutorial_step == 0:
@@ -1270,12 +1283,14 @@ func _try_advance_tutorial(action: String, data = null) -> bool:
 
 # 根据当前步骤的hint字段设置棋盘视觉提示
 func _show_tutorial_visuals():
+	if not hex_grid:
+		return
 	if not tutorial_mode or tutorial_step >= tutorial_steps.size():
 		return
-	if hex_grid:
-		hex_grid.clear_tut_visuals()
+	hex_grid.clear_tut_visuals()
 	var step = tutorial_steps[tutorial_step]
 	var hint = step.get("hint", "")
+	print("[TutorialVisual] step=", tutorial_step, " hint='", hint, "'")
 	if hint == "":
 		return
 
@@ -1290,14 +1305,11 @@ func _show_tutorial_visuals():
 			var hx = target.get_current_hex()
 			var cells = []
 			for d in range(6):
-				cells.append(hx + target.get_neighbor_hex(Vector2.ZERO, d) - Vector2.ZERO)
-			# Actually use neighbor offsets directly
-			cells.clear()
-			for d in range(6):
 				var nb = _get_neighbor(hx, d)
 				if not hex_grid.is_out_of_bounds(int(nb.x), int(nb.y)):
 					cells.append(nb)
 			hex_grid.set_tut_cell_highlight(cells, Color(0.3, 0.7, 1.0, 0.3))
+			print("[TutorialVisual] hint=", hint, " cells=", cells.size())
 
 	# highlight_neighbors: 高亮已选弹珠的6个相邻格
 	elif hint == "highlight_neighbors" and selected_marble:
@@ -1414,6 +1426,26 @@ func _do_restart_tutorial():
 	turn_number = 0
 	start_turn()
 	_show_tutorial_step_msg()
+
+
+func exit_tutorial_mode():
+	tutorial_mode = false
+	_tutorial_free_play = false
+	_tutorial_waiting_for = ""
+	# 清理棋盘
+	for marble in all_marbles:
+		if is_instance_valid(marble):
+			marble.queue_free()
+	all_marbles.clear()
+	hex_grid.marbles.clear()
+	hex_grid.clear_tut_visuals()
+	# 重置状态
+	selected_marble = null
+	selected_direction = -1
+	selected_power = 0
+	current_state = TurnState.IDLE
+	# 返回教程章节选择界面
+	get_tree().change_scene_to_file("res://UI/Tutorial.tscn")
 
 # 辅助：获取邻居坐标
 func _get_neighbor(hex: Vector2, d: int) -> Vector2:
