@@ -21,14 +21,13 @@ var ai_teams: Array[int] = []  # AI 控制的阵营列表
 var ai_strategies: Dictionary = {}  # camp -> AI策略实例
 var _ai_pending: bool = false  # 防止重复触发 AI
 
-
 # 教程模式变量
 var tutorial_mode: bool = false        # 是否处于教程模式
 var tutorial_chapter: int = -1         # 当前教程章节（-1 = 非教程模式）
-var tutorial_step: int = 0             # 当前步骤索引
-var tutorial_steps: Array = []         # 当前章节步骤列表
-var _tutorial_free_play: bool = false  # 自由练习模式
-var _tutorial_waiting_for: String = "" # 等待的验证条件
+var tutorial_step: int = 0
+var tutorial_steps: Array = []
+var _tutorial_free_play: bool = false
+var _tutorial_waiting_for: String = ""
 
 enum TurnState {
 	IDLE,
@@ -179,12 +178,12 @@ func _ready():
 	
 	# 读取菜单选择的游戏模式并配置 AI
 	_setup_ai_from_menu_mode()
-	
-	# 先手随机
-	# 检查是否从教程章节选择跳转过来（TutorialManager.active_chapter >= 0）
-	if _check_tutorial_mode():
-		return  # 教程模式有自己的初始化流程，跳过正常选珠
 
+	# 检查是否从教程章节选择跳转过来
+	if _check_tutorial_mode():
+		return
+
+	# 先手随机
 	current_team = MarbleConst.Camp.RED if randi() % 2 == 0 else MarbleConst.Camp.BLUE
 	setup_current_team = current_team
 	start_setup_phase()
@@ -455,7 +454,6 @@ func start_turn():
 func select_marble(marble):
 	if current_state != TurnState.IDLE or current_state == TurnState.VICTORY: return
 	if marble.camp != current_team or not marble.is_alive: return
-	# 教程验证
 	_try_advance_tutorial("marble_selected")
 	selected_marble = marble
 	selected_marble.highlight()
@@ -476,7 +474,6 @@ func select_marble(marble):
 
 func select_direction(direction: int):
 	if current_state != TurnState.MARBLE_SELECTED or current_state == TurnState.VICTORY: return
-	# 教程验证
 	_try_advance_tutorial("direction_selected")
 	selected_direction = direction
 	current_state = TurnState.DIRECTION_SELECTED
@@ -549,13 +546,11 @@ func red_append_direction(direction: int):
 	if not success:
 		# 移动失败（死亡），结束回合
 		_red_finish_turn()
-		# 教程：红球步完成验证
-		_try_advance_tutorial("red_step_done")
-
 		return
 	
+	_try_advance_tutorial("red_step_done")
 	red_moved_steps += 1
-	
+
 	if red_moved_steps >= red_total_steps or not selected_marble.is_alive:
 		# 所有步数完成或死亡，结束回合
 		_red_finish_turn()
@@ -572,11 +567,10 @@ func black_select_target(target: Marble2D):
 	if selected_marble == null or selected_marble.color != MarbleConst.MarbleColor.BLACK:
 		return
 	if target == null or not target.is_alive or target.camp == current_team:
-	# 教程验证
-	_try_advance_tutorial("black_target_selected")
 		print("黑球目标无效：不能选择己方或已死亡弹珠")
 		return
 	
+	_try_advance_tutorial("black_target_selected")
 	black_target_marble = target
 	current_state = TurnState.BLACK_TARGET_PICKING
 	print("黑球：请选择一个大致方向（6个主方向之一）")
@@ -587,10 +581,9 @@ func black_select_approx_direction(direction: int):
 	if current_state != TurnState.BLACK_TARGET_PICKING or current_state == TurnState.VICTORY:
 		return
 	if selected_marble == null or black_target_marble == null:
-	# 教程验证
-	_try_advance_tutorial("black_direction_selected")
 		return
 	
+	_try_advance_tutorial("black_direction_selected")
 	black_approx_direction = direction
 	current_state = TurnState.BLACK_DIRECTION_PICKING
 	state_changed.emit(current_state)
@@ -673,7 +666,6 @@ func _red_finish_turn():
 
 func select_power(power: int):
 	if current_state != TurnState.DIRECTION_SELECTED or current_state == TurnState.VICTORY: return
-	# 教程验证
 	_try_advance_tutorial("power_selected", power)
 	selected_power = power
 	execute_move()
@@ -747,7 +739,6 @@ func _on_postpone_finish_timeout():
 	_continue_finish_turn()
 
 func _continue_finish_turn():
-	# 教程：移动完成验证
 	if tutorial_mode and not _tutorial_free_play:
 		_try_advance_tutorial("move_complete")
 	var winner = -1 if tutorial_mode else _check_victory()
@@ -765,7 +756,7 @@ func _continue_finish_turn():
 		state_changed.emit(current_state)
 		return
 	
-	# 切换回合（教程模式不换边，连续操作）
+	# 切换回合（教程模式不换边）
 	if not tutorial_mode:
 		current_team = MarbleConst.Camp.BLUE if current_team == MarbleConst.Camp.RED else MarbleConst.Camp.RED
 	start_turn()
@@ -876,9 +867,8 @@ func yellow_select_gain_target(target: Marble2D) -> void:
 		return
 	
 	# 执行增益
-	_execute_yellow_gain(target)
-	# 教程验证
 	_try_advance_tutorial("yellow_gain_done")
+	_execute_yellow_gain(target)
 	
 	# 继续正常回合流程：检查胜负，切换回合
 	var winner = _check_victory()
@@ -1169,7 +1159,6 @@ func _on_marble_collision(collider: Marble2D, target: Marble2D, remaining_steps:
 func _on_marble_died(marble: Marble2D):
 	if not _logging_active:
 		return
-	# 教程：敌人死亡验证
 	if tutorial_mode and marble.camp != current_team:
 		_try_advance_tutorial("enemy_died")
 	if not is_instance_valid(marble):
@@ -1178,66 +1167,48 @@ func _on_marble_died(marble: Marble2D):
 	var color_name = MarbleConst.COLOR_NAMES.get(marble.color, "?")
 	_death_log.append("弹珠死亡：%s%s 阵亡" % [camp_name, color_name])
 
-	_death_log.append("弹珠死亡：%s%s 阵亡" % [camp_name, color_name])
-
 # ── 教程系统 ──
-# 新手文档环节（教程场景 → 游戏）
 
-# 检查是否应从 TutorialManager 进入教程模式
+# ---------- 教程步骤系统 ----------
+
 func _check_tutorial_mode() -> bool:
 	var tm = get_node_or_null("/root/TutorialManager")
 	if not tm or tm.active_chapter < 0:
 		return false
-
 	var chapter = tm.active_chapter
-	tm.active_chapter = -1  # 消费掉，避免重复
+	tm.active_chapter = -1
 	tutorial_mode = true
 	tutorial_chapter = chapter
 	tutorial_step = 0
 	tutorial_steps = tm.get_steps(chapter)
 	_tutorial_free_play = false
-
-	# 清除旧弹珠
 	for marble in all_marbles:
 		if is_instance_valid(marble):
 			marble.queue_free()
 	all_marbles.clear()
 	hex_grid.marbles.clear()
-
-	# 创建教程棋盘
 	var marbles = BoardInitializer.create_tutorial_board(chapter, hex_grid)
 	for m in marbles:
 		all_marbles.append(m)
-		# 设置编号
-		var count = 0
-		for other in all_marbles:
-			if other.camp == m.camp:
-				count += 1
-		m.label_index = count
+		var c = 0
+		for o in all_marbles:
+			if o.camp == m.camp:
+				c += 1
+		m.label_index = c
 		m.update_label()
-
-	# 跳过选珠
 	setup_phase_active = false
 	setup_state = SetupState.FINISHED
-
-	# 调整视觉
 	_adjust_marble_visuals()
 	for marble in all_marbles:
 		marble.tree_exited.connect(_on_marble_freed.bind(marble))
-
 	if ui:
 		ui.hide_setup_phase()
-
-	# 开始回合
 	current_team = MarbleConst.Camp.RED
 	turn_number = 0
 	start_turn()
-
-	# 显示第一步教程消息
 	_show_tutorial_step_msg()
 	return true
 
-# 显示当前步骤的Bot消息
 func _show_tutorial_step_msg():
 	if not tutorial_mode or tutorial_step >= tutorial_steps.size():
 		return
@@ -1245,49 +1216,37 @@ func _show_tutorial_step_msg():
 	var msg = step.get("msg", "")
 	_tutorial_waiting_for = step.get("wait", "auto")
 	_tutorial_free_play = (_tutorial_waiting_for == "free_play")
-
 	if ui:
-		var bot_text = msg
+		var txt = msg
 		if tutorial_step == 0:
-			var ch_title = ""
-			var tm = get_node_or_null("/root/TutorialManager")
-			if tm and tutorial_chapter < tm.CHAPTER_TITLES.size():
-				ch_title = tm.CHAPTER_TITLES[tutorial_chapter]
-			bot_text = "[" + ch_title + "]\n" + msg
-		ui.update_message(bot_text)
-
-	# 如果是auto类型，延迟后自动进入下一步
+			var tm2 = get_node_or_null("/root/TutorialManager")
+			if tm2 and tutorial_chapter < tm2.CHAPTER_TITLES.size():
+				txt = "[" + tm2.CHAPTER_TITLES[tutorial_chapter] + "]\n" + msg
+		ui.update_message(txt)
 	if _tutorial_waiting_for == "auto":
 		if is_inside_tree():
 			await get_tree().create_timer(2.5).timeout
 		_advance_tutorial_step()
 
-# 验证并推进教程步骤
 func _try_advance_tutorial(action: String, data = null) -> bool:
 	if not tutorial_mode or _tutorial_free_play:
 		return false
 	if tutorial_step >= tutorial_steps.size():
 		return false
-
 	var step = tutorial_steps[tutorial_step]
 	var expected = step.get("wait", "")
-
 	var matched = false
 	match expected:
 		"select_marble":
 			matched = (action == "marble_selected")
-		"select_direction":
-			matched = (action == "direction_selected")
-		"select_direction_toward_enemy":
+		"select_direction", "select_direction_toward_enemy":
 			matched = (action == "direction_selected")
 		"select_power":
 			matched = (action == "power_selected")
 			if data is int and step.has("target"):
 				matched = (data == step["target"])
-		"collision_done":
-			matched = (action == "move_complete")
-		"enemy_out_of_bounds":
-			matched = (action == "enemy_died" or action == "move_complete")
+		"collision_done", "enemy_out_of_bounds":
+			matched = (action == "move_complete" or action == "enemy_died")
 		"black_select_target":
 			matched = (action == "black_target_selected")
 		"black_select_direction":
@@ -1296,11 +1255,8 @@ func _try_advance_tutorial(action: String, data = null) -> bool:
 			matched = (action == "yellow_gain_done")
 		"red_step":
 			matched = (action == "red_step_done")
-		"free_play":
-			matched = false  # 自由练习不自动推进
-		"auto":
-			matched = false  # auto已在_show_tutorial_step_msg中处理
-
+		"free_play", "auto":
+			matched = false
 	if matched:
 		_advance_tutorial_step()
 	return matched
@@ -1308,10 +1264,9 @@ func _try_advance_tutorial(action: String, data = null) -> bool:
 func _advance_tutorial_step():
 	tutorial_step += 1
 	if tutorial_step >= tutorial_steps.size():
-		# 章节完成
-		var tm = get_node_or_null("/root/TutorialManager")
-		if tm:
-			tm.mark_completed(tutorial_chapter)
+		var tm3 = get_node_or_null("/root/TutorialManager")
+		if tm3:
+			tm3.mark_completed(tutorial_chapter)
 		if ui:
 			ui.update_message("🎉 本章完成！右键随时可退出教程。")
 		_tutorial_free_play = true
@@ -1319,6 +1274,8 @@ func _advance_tutorial_step():
 		_tutorial_waiting_for = ""
 		return
 	_show_tutorial_step_msg()
+
+# 新手文档环节（教程场景 → 游戏）
 func show_tutorial():
 	# 加载教程场景
 	var tutorial_scene = load("res://UI/Tutorial.tscn")
@@ -1332,73 +1289,6 @@ func show_tutorial():
 
 	# 连接信号
 	tutorial_instance.tutorial_finished.connect(_on_tutorial_finished)
-
-# 进入教程实战模式（在当前游戏中创建教学棋盘）
-func start_tutorial_chapter(chapter: int) -> void:
-	tutorial_mode = true
-	tutorial_chapter = chapter
-
-	# 清除现有弹珠
-	for marble in all_marbles:
-		if is_instance_valid(marble):
-			marble.queue_free()
-	all_marbles.clear()
-	hex_grid.marbles.clear()
-
-	# 使用预设创建教程棋盘
-	var marbles = BoardInitializer.create_tutorial_board(chapter, hex_grid)
-	for m in marbles:
-		all_marbles.append(m)
-		m.label_index = all_marbles.size()
-		m.update_label()
-
-	# 跳过选珠阶段，直接开始
-	setup_phase_active = false
-	setup_state = SetupState.FINISHED
-
-	# 显示教程提示
-	_show_tutorial_hint(chapter)
-
-	# 开始回合
-	current_team = MarbleConst.Camp.RED
-	turn_number = 0
-	start_turn()
-
-# 显示教程章节对应的上下文提示
-func _show_tutorial_hint(chapter: int) -> void:
-	var hint_key = "ch%d" % chapter
-	if _tutorial_hints_shown.get(hint_key, false):
-		return
-	_tutorial_hints_shown[hint_key] = true
-
-	var hints = {
-		0: "教程·白球基础：点击白球→选方向→按1~5数字键选力度。右键可取消操作。",
-		1: "教程·碰撞：用力度2撞向敌方弹珠，观察动能传递——撞的人停下，被撞的继续飞！",
-		2: "教程·蓝球：选中蓝球后选方向，注意随从预览位置。随从出界=蓝球死亡！",
-		3: "教程·绿球：移动绿球到敌人中间停下，推挤会自动触发。注意别误伤队友！",
-		4: "教程·红球：先按1~4选步数，然后每步选一个方向。可以随时转弯折返！",
-		5: "教程·黑球：先点敌方弹珠→再点大致方向。方向有±60°随机偏移！",
-		6: "教程·黄球：主动撞向敌人送死，然后选一个队友获得永久增益！",
-	}
-	var hint = hints.get(chapter, "教程模式已开启")
-	if ui:
-		ui.update_message(hint)
-
-# 退出教程模式
-func exit_tutorial_mode() -> void:
-	tutorial_mode = false
-	tutorial_chapter = -1
-	_tutorial_hints_shown.clear()
-
-	# 清除教程弹珠，重新开始正常游戏
-	for marble in all_marbles:
-		if is_instance_valid(marble):
-			marble.queue_free()
-	all_marbles.clear()
-	hex_grid.marbles.clear()
-
-	# 返回到教程选择界面
-	get_tree().change_scene_to_file("res://UI/Tutorial.tscn")
 
 
 func _on_tutorial_finished():
