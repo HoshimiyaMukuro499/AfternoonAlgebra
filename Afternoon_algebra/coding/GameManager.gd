@@ -21,15 +21,14 @@ var ai_teams: Array[int] = []  # AI 控制的阵营列表
 var ai_strategies: Dictionary = {}  # camp -> AI策略实例
 var _ai_pending: bool = false  # 防止重复触发 AI
 
+
 # 教程模式变量
 var tutorial_mode: bool = false        # 是否处于教程模式
-	var tutorial_chapter: int = -1         # 当前教程章节（-1 = 非教程模式）
-	var tutorial_step: int = 0             # 当前步骤索引
-	var tutorial_steps: Array = []         # 当前章节步骤列表
-	var _tutorial_free_play: bool = false  # 自由练习模式
-	var _tutorial_waiting_for: String = "" # 等待的验证条件
 var tutorial_chapter: int = -1         # 当前教程章节（-1 = 非教程模式）
-var _tutorial_hints_shown: Dictionary = {}  # 已显示的教程提示
+var tutorial_step: int = 0             # 当前步骤索引
+var tutorial_steps: Array = []         # 当前章节步骤列表
+var _tutorial_free_play: bool = false  # 自由练习模式
+var _tutorial_waiting_for: String = "" # 等待的验证条件
 
 enum TurnState {
 	IDLE,
