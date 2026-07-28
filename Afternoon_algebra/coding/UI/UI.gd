@@ -46,7 +46,7 @@ func show_setup_phase(team: int, remaining: int, is_ai: bool = false):
 	setup_active = true
 	setup_container.visible = true
 	var team_name = "红方" if team == MarbleConst.Camp.RED else "蓝方"
-	var team_color = Color.RED if team == MarbleConst.Camp.RED else Color.BLUE
+	var team_color = Color.RED if team == MarbleConst.Camp.RED else Color(0.35, 0.55, 1.0)
 	setup_team_label.text = "当前玩家：%s" % team_name
 	setup_team_label.add_theme_color_override("font_color", team_color)
 	setup_remaining_label.text = "剩余棋子：%d" % remaining
@@ -118,7 +118,7 @@ func update_turn_display(gm: GameManager):
 	if not turn_label or not team_label:
 		return
 	var team_name = "红方" if gm.current_team == MarbleConst.Camp.RED else "蓝方"
-	var team_color = Color.RED if gm.current_team == MarbleConst.Camp.RED else Color.BLUE
+	var team_color = Color.RED if gm.current_team == MarbleConst.Camp.RED else Color(0.35, 0.55, 1.0)
 	turn_label.text = "第 %d 回合行动：" % gm.turn_number
 	team_label.text = team_name
 	team_label.add_theme_color_override("font_color", team_color)
