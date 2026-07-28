@@ -67,15 +67,19 @@ func _start_chapter(index: int):
 	var tm = _tm()
 	if tm:
 		tm.active_chapter = index
-	_emit_finish()
+	# 教程章节 → 专用教程游戏场景
+	var tree = get_tree()
+	if tree and tree.get_root():
+		tree.change_scene_to_file("res://tutorial_game.tscn")
 
 func _on_skip_pressed():
-	var tm = _tm()
-	if tm:
-		tm.active_chapter = -1
-	_emit_finish()
+	# 跳过教程 → 进入正常游戏
+	var tree = get_tree()
+	if tree and tree.get_root():
+		tree.change_scene_to_file("res://main.tscn")
 
 func _emit_finish():
+	# 兼容作为子节点嵌入的情况（旧代码路径）
 	if tutorial_finished.get_connections().size() > 0:
 		tutorial_finished.emit()
 	else:

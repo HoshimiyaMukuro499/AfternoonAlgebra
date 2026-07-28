@@ -1,0 +1,154 @@
+[gd_scene format=3 uid="uid://cgameui0000001"]
+
+[ext_resource type="Script" uid="uid://snie2w2rrmbe" path="res://UI/UI.gd" id="1_script"]
+[ext_resource type="FontFile" path="res://HYPixel11pxU-2.ttf" id="2_font"]
+
+[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_bg"]
+bg_color = Color(0, 0, 0, 0.55)
+corner_radius_top_left = 10
+corner_radius_top_right = 10
+corner_radius_bottom_left = 10
+corner_radius_bottom_right = 10
+border_width_left = 1
+border_width_right = 1
+border_width_top = 1
+border_width_bottom = 1
+border_color = Color(1, 1, 1, 0.25)
+
+[node name="GameUI" type="CanvasLayer"]
+script = ExtResource("1_script")
+
+[node name="UIContainer" type="Control" parent="."]
+offset_left = 12
+offset_top = 12
+offset_right = 540
+offset_bottom = 520
+
+[node name="Background" type="Panel" parent="UIContainer"]
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+theme_override_styles/panel = SubResource("StyleBoxFlat_bg")
+
+[node name="TurnLabel" type="Label" parent="UIContainer"]
+offset_left = 14
+offset_top = 14
+offset_right = 526
+offset_bottom = 52
+theme_override_fonts/font = ExtResource("2_font")
+theme_override_font_sizes/font_size = 28
+theme_override_colors/font_color = Color(1, 1, 1, 1)
+horizontal_alignment = 0
+vertical_alignment = 1
+
+[node name="TeamLabel" type="Label" parent="UIContainer"]
+offset_left = 14
+offset_top = 58
+offset_right = 526
+offset_bottom = 92
+theme_override_fonts/font = ExtResource("2_font")
+theme_override_font_sizes/font_size = 28
+horizontal_alignment = 0
+vertical_alignment = 1
+
+[node name="MessageLabel" type="Label" parent="UIContainer"]
+offset_left = 14
+offset_top = 100
+offset_right = 526
+offset_bottom = 506
+theme_override_fonts/font = ExtResource("2_font")
+theme_override_font_sizes/font_size = 24
+theme_override_colors/font_color = Color(1, 1, 0.8, 1)
+autowrap_mode = 3
+horizontal_alignment = 0
+vertical_alignment = 0
+clip_text = false
+
+[node name="SetupContainer" type="Control" parent="UIContainer"]
+visible = false
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+
+[node name="SetupTeamLabel" type="Label" parent="UIContainer/SetupContainer"]
+offset_top = 0
+offset_right = 528
+offset_bottom = 40
+theme_override_fonts/font = ExtResource("2_font")
+theme_override_font_sizes/font_size = 28
+theme_override_colors/font_color = Color(1, 1, 1, 1)
+horizontal_alignment = 1
+vertical_alignment = 1
+
+[node name="SetupRemainingLabel" type="Label" parent="UIContainer/SetupContainer"]
+offset_top = 45
+offset_right = 528
+offset_bottom = 85
+theme_override_fonts/font = ExtResource("2_font")
+theme_override_font_sizes/font_size = 24
+theme_override_colors/font_color = Color(0.8, 0.8, 0.8, 1)
+horizontal_alignment = 1
+vertical_alignment = 1
+
+[node name="ColorButtonContainer" type="GridContainer" parent="UIContainer/SetupContainer"]
+columns = 3
+offset_top = 90
+offset_right = 528
+offset_bottom = 180
+
+[node name="BtnWhite" type="Button" parent="UIContainer/SetupContainer/ColorButtonContainer"]
+text = "白（遗愿者）"
+custom_minimum_size = Vector2(150, 44)
+theme_override_colors/font_color = Color(1, 1, 1, 1)
+theme_override_font_sizes/font_size = 20
+
+[node name="BtnBlue" type="Button" parent="UIContainer/SetupContainer/ColorButtonContainer"]
+text = "蓝（统领者）"
+custom_minimum_size = Vector2(150, 44)
+theme_override_colors/font_color = Color(0, 0, 1, 1)
+theme_override_font_sizes/font_size = 20
+
+[node name="BtnGreen" type="Button" parent="UIContainer/SetupContainer/ColorButtonContainer"]
+text = "绿（推挤者）"
+custom_minimum_size = Vector2(150, 44)
+theme_override_colors/font_color = Color(0, 1, 0, 1)
+theme_override_font_sizes/font_size = 20
+
+[node name="BtnRed" type="Button" parent="UIContainer/SetupContainer/ColorButtonContainer"]
+text = "红（定向者）"
+custom_minimum_size = Vector2(150, 44)
+theme_override_colors/font_color = Color(1, 0, 0, 1)
+theme_override_font_sizes/font_size = 20
+
+[node name="BtnBlack" type="Button" parent="UIContainer/SetupContainer/ColorButtonContainer"]
+text = "黑（干扰者）"
+custom_minimum_size = Vector2(150, 44)
+theme_override_colors/font_color = Color(0.8, 0.8, 0.8, 1)
+theme_override_font_sizes/font_size = 20
+
+[node name="BtnYellow" type="Button" parent="UIContainer/SetupContainer/ColorButtonContainer"]
+text = "黄（牺牲者）"
+custom_minimum_size = Vector2(150, 44)
+theme_override_colors/font_color = Color(1, 1, 0, 1)
+theme_override_font_sizes/font_size = 20
+
+[node name="SetupMessageLabel" type="Label" parent="UIContainer/SetupContainer"]
+offset_top = 190
+offset_right = 528
+offset_bottom = 498
+theme_override_fonts/font = ExtResource("2_font")
+theme_override_font_sizes/font_size = 22
+theme_override_colors/font_color = Color(1, 1, 0.8, 1)
+horizontal_alignment = 1
+vertical_alignment = 1
+
+[node name="FormationLabel" type="Label" parent="UIContainer/SetupContainer"]
+visible = false
+theme_override_fonts/font = ExtResource("2_font")
+theme_override_font_sizes/font_size = 28
+theme_override_colors/font_color = Color(1, 0.8, 0, 1)
+horizontal_alignment = 1
+vertical_alignment = 1
+
+[node name="FormationTimer" type="Timer" parent="."]
+one_shot = true

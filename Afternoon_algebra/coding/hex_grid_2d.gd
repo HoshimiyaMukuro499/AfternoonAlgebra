@@ -97,15 +97,22 @@ func clear_highlights():
 var dir_highlight_cells: Array = []   # 格子高光 [[Vector2, Color], ...]
 var dir_highlight_lines: Array = []   # 方向连线 [[from, to, Color], ...]  仅用于路径连线，无箭头
 
-# 高亮弹珠周围的可行走方向（常驻功能）
-func highlight_neighbors(hex: Vector2, col: Color = Color(0.25, 0.65, 1.0, 0.35)):
+# 高亮弹珠周围的可行走方向（常驻功能），显示每个方向的最大移动范围
+func highlight_neighbors(hex: Vector2, max_steps: int = 5, col: Color = Color(0.25, 0.65, 1.0, 0.35)):
 	dir_highlight_cells.clear()
 	dir_highlight_lines.clear()
 	var dirs = [Vector2(1,0), Vector2(0,1), Vector2(-1,1), Vector2(-1,0), Vector2(0,-1), Vector2(1,-1)]
 	for d in dirs:
-		var nb = hex + d
-		if not is_out_of_bounds(int(nb.x), int(nb.y)):
-			dir_highlight_cells.append([nb, col])
+		var cur = hex
+		for i in range(max_steps):
+			cur = cur + d
+			if is_out_of_bounds(int(cur.x), int(cur.y)):
+				break
+			var alpha = col.a * (1.0 - float(i) / float(max_steps + 1))  # 渐变淡出
+			dir_highlight_cells.append([cur, Color(col.r, col.g, col.b, alpha)])
+			# 连线
+			var prev = cur - d
+			dir_highlight_lines.append([prev, cur, Color(col.r, col.g, col.b, alpha * 0.5)])
 	queue_redraw()
 
 # 高亮指定方向上的路径（力度预览）
@@ -140,17 +147,44 @@ func clear_dir_highlights():
 	dir_highlight_lines.clear()
 	queue_redraw()
 
+# 绘制单个六边形高光（填充 + 可选描边）
+func _draw_hex_highlight(world_pos: Vector2, fill_color: Color, border_color: Color = Color(1, 1, 1, 0)):
+	var points = PackedVector2Array()
+	for i in range(6):
+		var angle = deg_to_rad(30 + i * 60)
+		var x = world_pos.x + cell_size * cos(angle)
+		var y = world_pos.y + cell_size * sin(angle)
+		points.append(Vector2(x, y))
+	# 填充六边形
+	var colors = PackedColorArray()
+	colors.resize(6)
+	colors.fill(fill_color)
+	draw_polygon(points, colors)
+	# 描边（仅当 border_color 有 alpha 时绘制）
+	if border_color.a > 0:
+		var outline = points.duplicate()
+		outline.append(points[0])
+		draw_polyline(outline, border_color, 1.5)
+
 func _draw():
 	if highlight_positions.size() > 0:
 		for pos in highlight_positions:
 			var world_pos = hex_to_world(int(pos.x), int(pos.y))
-			draw_circle(world_pos, cell_size * 0.4, highlight_color)
-	# 方向高光格子
+			_draw_hex_highlight(world_pos, highlight_color)
+	# 方向高光格子：绘制带描边的六边形
 	for h in dir_highlight_cells:
 		var wp = hex_to_world(int(h[0].x), int(h[0].y))
-		draw_circle(wp, cell_size * 0.42, h[1])
-	# 方向连线（细线，无箭头）
+		var fill = h[1]
+		# 描边比填充更亮更不透明，使六边形清晰可见
+		var border = Color(
+			min(fill.r * 1.3, 1.0),
+			min(fill.g * 1.3, 1.0),
+			min(fill.b * 1.3, 1.0),
+			min(fill.a * 1.8, 0.9)
+		)
+		_draw_hex_highlight(wp, fill, border)
+	# 方向连线（细线）
 	for ln in dir_highlight_lines:
 		var fw = hex_to_world(int(ln[0].x), int(ln[0].y))
 		var tw = hex_to_world(int(ln[1].x), int(ln[1].y))
-		draw_line(fw, tw, ln[2], 2.0)
+		draw_line(fw, tw, ln[2], 2.5)

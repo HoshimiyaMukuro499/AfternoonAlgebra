@@ -163,25 +163,8 @@ func _ready():
 	# 将棋盘居中
 	var screen_size = get_viewport().get_visible_rect().size
 	hex_grid.position = Vector2(screen_size.x / 2, screen_size.y / 2)
-	
-	# 清理场景中的旧测试弹珠
-	if has_node("Marble_Rigid"):
-		$Marble_Rigid.queue_free()
-	
-	# 创建背景
-	var background = ColorRect.new()
-	background.name = "Background"
-	background.color = Color.WHITE  # 白色背景
-	background.anchor_left = 0.0
-	background.anchor_top = 0.0
-	background.anchor_right = 1.0
-	background.anchor_bottom = 1.0
-	add_child(background)
-	# 将背景移到最底层
-	move_child(background, 0)
-	
-	# 初始化 UI
-	_init_ui()
+	# UI 由场景文件预置，直接查找引用
+	ui = get_node_or_null("GameUI")
 	
 	randomize()
 	
@@ -366,11 +349,7 @@ func finish_setup_phase():
 	current_team = setup_current_team  # 先手方
 	turn_number = 0
 	# 如果是 AI 对战，跳过后手文档
-	if ai_enabled and current_team in ai_teams:
-		start_turn()
-		return
-	# 先显示新手文档，再开始游戏
-	show_tutorial()
+	start_turn()
 
 func _unhandled_input(event: InputEvent):
 	if not setup_phase_active:
@@ -413,31 +392,14 @@ func _adjust_marble_visuals():
 			if child is CollisionShape2D:
 				child.position = Vector2.ZERO
 
-func _init_ui():
-	# 查找或创建 UI 节点
-	var ui_node = get_node_or_null("UI")
-	var need_add_child = false
-	if not ui_node:
-		ui_node = CanvasLayer.new()
-		ui_node.name = "UI"
-		need_add_child = true
-	
-	# 确保 UI 挂载了 UI.gd 脚本
-	if ui_node.get_script() == null:
-		var ui_script = load("res://UI/UI.gd")
-		if ui_script:
-			ui_node.set_script(ui_script)
-	
-	if need_add_child:
-		add_child(ui_node)
-	
-	# 保存引用以便后续使用
-	ui = ui_node
 
 func start_turn():
 	# 连接弹珠信号，以便收集碰撞与死亡信息
 	_connect_marble_signals()
-	
+
+	# 清除上一回合的高亮
+	hex_grid.clear_dir_highlights()
+
 	current_state = TurnState.IDLE
 	selected_marble = null
 	selected_direction = -1
@@ -466,7 +428,8 @@ func select_marble(marble):
 	selected_marble = marble
 	selected_marble.highlight()
 	# 常驻方向高亮：显示6个可行走方向
-	hex_grid.highlight_neighbors(marble.get_current_hex())
+	var steps_preview = 1 if marble.color == MarbleConst.MarbleColor.RED else 5
+	hex_grid.highlight_neighbors(marble.get_current_hex(), steps_preview)
 	_try_advance_tutorial("marble_selected")
 	if tutorial_mode:
 		_show_tutorial_visuals()
@@ -493,7 +456,7 @@ func select_direction(direction: int):
 		_show_tutorial_visuals()
 	# 常驻方向高亮：显示方向指示
 	if selected_marble and selected_marble.is_alive:
-		hex_grid.highlight_path(selected_marble.get_current_hex(), direction, 1, Color(0.2, 0.85, 1.0, 0.35))
+		hex_grid.highlight_path(selected_marble.get_current_hex(), direction, 5, Color(0.2, 0.85, 1.0, 0.35))
 	current_state = TurnState.DIRECTION_SELECTED
 	print("已选方向，请选择力度")
 	state_changed.emit(current_state)
@@ -573,6 +536,8 @@ func red_append_direction(direction: int):
 		# 所有步数完成或死亡，结束回合
 		_red_finish_turn()
 	else:
+		# 刷新高亮：红球每步后更新相邻格子显示
+		hex_grid.highlight_neighbors(selected_marble.get_current_hex(), 1)
 		print("红球：请选择第 %d 步的方向（点击相邻格子）" % (red_moved_steps + 1))
 		state_changed.emit(current_state)
 
@@ -690,6 +655,8 @@ func select_power(power: int):
 
 
 func execute_move():
+	# 清除方向高亮
+	hex_grid.clear_dir_highlights()
 	# 开始收集移动日志（会在 _finish_turn 中输出）
 	_start_move_logging()
 	
@@ -1248,12 +1215,12 @@ func _show_tutorial_step_msg():
 			if tm2 and tutorial_chapter < tm2.CHAPTER_TITLES.size():
 				txt = "[" + tm2.CHAPTER_TITLES[tutorial_chapter] + "]\n" + msg
 		ui.update_message(txt)
-	# free_play步骤：显示消息后立即标记章节完成
+	# free_play步骤：标记章节完成，保持tutorial_mode让Esc仍可退出
 	if _tutorial_waiting_for == "free_play":
 		var tm3 = get_node_or_null("/root/TutorialManager")
 		if tm3:
 			tm3.mark_completed(tutorial_chapter)
-		tutorial_mode = false
+		# 不设置 tutorial_mode = false，让 Esc 键仍可退出
 	if _tutorial_waiting_for == "auto":
 		if is_inside_tree():
 			await get_tree().create_timer(2.5).timeout
@@ -1463,29 +1430,10 @@ func _advance_tutorial_step():
 		if tm3:
 			tm3.mark_completed(tutorial_chapter)
 		if ui:
-			ui.update_message("🎉 本章完成！右键随时可退出教程。")
+			ui.update_message("🎉 本章完成！返回教程目录...")
 		_tutorial_free_play = true
-		tutorial_mode = false
 		_tutorial_waiting_for = ""
+		# 直接返回教程目录
+		call_deferred("exit_tutorial_mode")
 		return
 	_show_tutorial_step_msg()
-
-# 新手文档环节（教程场景 → 游戏）
-func show_tutorial():
-	# 加载教程场景
-	var tutorial_scene = load("res://UI/Tutorial.tscn")
-	if tutorial_scene == null:
-		push_error("无法加载教程场景")
-		start_turn()
-		return
-
-	var tutorial_instance = tutorial_scene.instantiate()
-	add_child(tutorial_instance)
-
-	# 连接信号
-	tutorial_instance.tutorial_finished.connect(_on_tutorial_finished)
-
-
-func _on_tutorial_finished():
-	# 跳转到主游戏场景
-	get_tree().change_scene_to_file("res://main.tscn")

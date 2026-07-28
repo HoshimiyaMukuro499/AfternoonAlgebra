@@ -1,0 +1,33 @@
+[gd_scene format=3 uid="uid://ctutorialgame0001"]
+
+[ext_resource type="Script" uid="uid://bmes0p5f4xlb2" path="res://InputHandler.gd" id="1_input"]
+[ext_resource type="Script" uid="uid://dw76x6xynmui5" path="res://GameManager.gd" id="2_gm"]
+[ext_resource type="Script" uid="uid://b8ugwsr7b2cbf" path="res://hex_grid_2d.gd" id="3_hex"]
+[ext_resource type="Script" uid="uid://gji5k7jtkidb" path="res://hex_grid_drawer.gd" id="4_drawer"]
+[ext_resource type="PackedScene" path="res://UI/GameUI.tscn" id="5_gameui"]
+
+[node name="TutorialGame" type="Node2D"]
+script = ExtResource("2_gm")
+
+[node name="Background" type="ColorRect" parent="."]
+color = Color(1, 1, 1, 1)
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+
+[node name="Camera2D" type="Camera2D" parent="."]
+position = Vector2(960, 540)
+scale = Vector2(1, 0.8660254)
+
+[node name="HexGrid2D" type="Node2D" parent="."]
+position = Vector2(576, 324)
+script = ExtResource("3_hex")
+cell_size = 32.0
+
+[node name="HexGridDrawer" type="Node2D" parent="HexGrid2D"]
+script = ExtResource("4_drawer")
+
+[node name="InputHandler" type="Node2D" parent="."]
+script = ExtResource("1_input")
+
+[node name="GameUI" parent="." instance=ExtResource("5_gameui")]

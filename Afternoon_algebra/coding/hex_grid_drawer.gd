@@ -7,8 +7,9 @@ extends Node2D
 @export var hex_grid: HexGrid2D
 
 # 绘制颜色和线宽
-@export var grid_color: Color = Color.WHITE
-@export var line_width: float = 1.5
+@export var grid_color: Color = Color(0.35, 0.35, 0.4, 0.7)
+@export var fill_color: Color = Color(0.15, 0.15, 0.2, 0.5)
+@export var line_width: float = 1.2
 
 func _ready() -> void:
 	if not hex_grid:
@@ -42,6 +43,13 @@ func _draw() -> void:
 				var x = center.x + cell_size * cos(angle)
 				var y = center.y + cell_size * sin(angle)
 				points.append(Vector2(x, y))
-			points.append(points[0])   # 闭合
 
+			# 填充六边形背景
+			var colors = PackedColorArray()
+			colors.resize(6)
+			colors.fill(fill_color)
+			draw_polygon(points, colors)
+
+			# 描边
+			points.append(points[0])
 			draw_polyline(points, grid_color, line_width)
