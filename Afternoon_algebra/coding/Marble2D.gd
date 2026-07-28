@@ -357,24 +357,19 @@ func get_neighbor_hex(hex: Vector2, dir: int) -> Vector2:
 	return hex + dirs[dir]
 
 
-# 更新编号标签（由 GameManager 在分配编号后调用）
+# 显示阵营标记点（红方红点，蓝方蓝点）
 func update_label() -> void:
-	if label_index <= 0:
-		return
-	var prefix = "R" if camp == MarbleConst.Camp.RED else "B"
-	var text = "%s%d" % [prefix, label_index]
-	
 	# 如果标签节点不存在则创建
 	if not _label_node:
 		_label_node = Label.new()
 		_label_node.name = "MarbleLabel"
 		_label_node.z_index = 2
 		add_child(_label_node)
-	
-	_label_node.text = text
+
+	_label_node.text = "●"
 	_label_node.clip_text = false
 	_label_node.autowrap_mode = TextServer.AUTOWRAP_OFF
-	
+
 	# 加载自定义字体
 	var font_path = "res://HYPixel11pxU-2.ttf"
 	if ResourceLoader.exists(font_path):
@@ -382,12 +377,12 @@ func update_label() -> void:
 		var font = FontFile.new()
 		font.font_data = font_data
 		_label_node.add_theme_font_override("font", font)
-		_label_node.add_theme_font_size_override("font_size", 24)
-	
-	# 设置字体颜色
-	var font_color = Color(1, 0.1, 0.1) if camp == MarbleConst.Camp.RED else Color(0.1, 0.3, 1)
-	_label_node.add_theme_color_override("font_color", font_color)
-	
+		_label_node.add_theme_font_size_override("font_size", 18)
+
+	# 红方红点，蓝方蓝点
+	var dot_color = Color(1, 0.15, 0.15) if camp == MarbleConst.Camp.RED else Color(0.2, 0.4, 1)
+	_label_node.add_theme_color_override("font_color", dot_color)
+
 	# 居中显示
 	var s = _get_sprite_node()
 	if s and s.texture:
