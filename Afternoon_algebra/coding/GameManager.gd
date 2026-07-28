@@ -1433,7 +1433,11 @@ func _advance_tutorial_step():
 			ui.update_message("🎉 本章完成！返回教程目录...")
 		_tutorial_free_play = true
 		_tutorial_waiting_for = ""
-		# 直接返回教程目录
-		call_deferred("exit_tutorial_mode")
+		# 用 Timer 延迟返回目录（比 call_deferred 更可靠）
+		if is_inside_tree():
+			var t = get_tree().create_timer(1.5)
+			t.timeout.connect(exit_tutorial_mode)
+		else:
+			exit_tutorial_mode()
 		return
 	_show_tutorial_step_msg()
