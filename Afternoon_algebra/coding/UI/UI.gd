@@ -31,7 +31,9 @@ func _connect_gm():
 		if not gm.is_connected("state_changed", _on_state_changed):
 			gm.connect("state_changed", _on_state_changed)
 		update_turn_display(gm)
-		_on_state_changed(gm.current_state)
+		# 不手动调用 _on_state_changed，避免覆盖教程消息
+		# 教程消息由 _show_tutorial_step_msg() 设置
+		# 正常游戏由 start_turn() → state_changed 信号触发
 
 func _on_color_button_pressed(color_index: int):
 	if not setup_active:

@@ -14,4 +14,3 @@ func on_collision_as_target(_marble: Marble2D, _collider: Marble2D, incoming_ste
 # 死亡清理钩子
 func on_death(_marble: Marble2D) -> void:
 	pass
-
