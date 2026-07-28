@@ -7,8 +7,8 @@ extends Node2D
 @export var hex_grid: HexGrid2D
 
 # 绘制颜色和线宽
-@export var grid_color: Color = Color(0.35, 0.35, 0.4, 0.7)
-@export var fill_color: Color = Color(0.15, 0.15, 0.2, 0.5)
+@export var grid_color: Color = Color(0.42, 0.42, 0.47, 0.7)
+@export var fill_color: Color = Color(0.22, 0.22, 0.27, 0.5)
 @export var line_width: float = 1.2
 
 func _ready() -> void:

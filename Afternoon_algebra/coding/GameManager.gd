@@ -264,8 +264,8 @@ func setup_place_marble(q: int, r: int):
 	for m in all_marbles:
 		if m.camp == setup_current_team:
 			count += 1
-	marble.label_index = count
-	marble.update_label()
+	### LABEL_REMOVED marble.label_index = count
+	### LABEL_REMOVED marble.update_label()
 	
 	# 减少剩余数量
 	setup_remaining_marbles[setup_current_team] -= 1
@@ -277,15 +277,6 @@ func setup_place_marble(q: int, r: int):
 	hex_grid.clear_highlights()
 	
 	# 检查是否完成
-	if setup_remaining_marbles[setup_current_team] <= 0:
-		# 生成随机阵型名称并显示
-		var formation_name = FORMATION_NAMES[randi() % FORMATION_NAMES.size()]
-		var team_name = "红方" if setup_current_team == MarbleConst.Camp.RED else "蓝方"
-		if ui:
-			ui.show_formation_name("哇，%s 竟然成功摆出了「%s」！" % [team_name, formation_name])
-		
-		# 等待阵型名称显示完毕（3秒）后再继续
-		await get_tree().create_timer(3.0).timeout
 		
 		# 切换到对方
 		if setup_current_team == MarbleConst.Camp.RED:
@@ -1183,8 +1174,8 @@ func _check_tutorial_mode() -> bool:
 		for o in all_marbles:
 			if o.camp == m.camp:
 				c += 1
-		m.label_index = c
-		m.update_label()
+		### LABEL_REMOVED m.label_index = c
+		### LABEL_REMOVED m.update_label()
 	setup_phase_active = false
 	setup_state = SetupState.FINISHED
 	_adjust_marble_visuals()
@@ -1377,8 +1368,8 @@ func _do_restart_tutorial():
 		for o in all_marbles:
 			if o.camp == m.camp:
 				c += 1
-		m.label_index = c
-		m.update_label()
+		### LABEL_REMOVED m.label_index = c
+		### LABEL_REMOVED m.update_label()
 
 	_adjust_marble_visuals()
 	for marble in all_marbles:
