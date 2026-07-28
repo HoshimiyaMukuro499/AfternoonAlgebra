@@ -1,4 +1,4 @@
-[gd_scene format=3 uid="uid://cgameui0000001"]
+[gd_scene format=3 uid="uid://tuungj8a6emi"]
 
 [ext_resource type="Script" uid="uid://snie2w2rrmbe" path="res://UI/UI.gd" id="1_script"]
 [ext_resource type="FontFile" path="res://HYPixel11pxU-2.ttf" id="2_font"]

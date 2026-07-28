@@ -116,7 +116,7 @@ func _try_select_direction(pos: Vector2):
 			return
 	game_manager.cancel_selection()
 
-func _try_select_power(pos: Vector2):
+func _try_select_power(_pos: Vector2):
 	pass
 
 func _input(event):
