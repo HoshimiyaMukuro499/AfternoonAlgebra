@@ -12,13 +12,13 @@ extends RefCounted
 #   { "action": "red_direction", "direction": int }
 #   { "action": "setup_color", "color": int }
 #   { "action": "setup_place", "q": int, "r": int }
-func decide(gm: GameManager) -> Dictionary:
+func decide(_gm: GameManager) -> Dictionary:
 	push_error("AIStrategy.decide() 未实现，请子类重写")
 	return {}
 
 # 棋盘评估（用于启发式 / MCTS）
 # 返回一个浮点数，越高代表对当前阵营越有利
-func evaluate(gm: GameManager, for_camp: int) -> float:
+func evaluate(_gm: GameManager, _for_camp: int) -> float:
 	push_error("AIStrategy.evaluate() 未实现，请子类重写")
 	return 0.0
 

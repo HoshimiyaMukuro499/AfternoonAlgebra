@@ -5,7 +5,7 @@ extends Marble2D
 var enhanced: bool = false
 
 # 黑球不能主动移动
-func move(direction: int, steps: int) -> void:
+func move(_direction: int, _steps: int) -> void:
 	print("黑球不能主动移动，请使用 force_enemy_move() 方法")
 
 # 强制移动敌方弹珠

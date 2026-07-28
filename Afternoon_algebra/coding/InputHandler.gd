@@ -13,9 +13,7 @@ const NEIGHBOR_OFFSETS = [
 var game_manager: GameManager
 
 func _ready():
-	game_manager = get_node_or_null("/root/Node2D")
-	if not game_manager:
-		game_manager = get_tree().get_first_node_in_group("game_manager")
+	game_manager = get_parent() as GameManager
 
 func _unhandled_input(event):
 	# 选珠阶段由 GameManager 处理点击

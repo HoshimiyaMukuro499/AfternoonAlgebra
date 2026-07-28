@@ -260,25 +260,25 @@ func _create_circle_texture(radius: int, color: Color) -> Texture2D:
 
 # ---------- 钩子函数（子类可选择性重写） ----------
 # 移动开始前调用（蓝球在此生成随从）
-func on_before_move(direction: int, steps: int) -> void:
+func on_before_move(_direction: int, _steps: int) -> void:
 	pass
 
 # 移动结束后调用（蓝球在此清理随从）
-func on_after_move(direction: int, steps: int, success: bool) -> void:
+func on_after_move(_direction: int, _steps: int, _success: bool) -> void:
 	pass
 
 # 每移动一步后调用（绿球推挤可用）
-func on_step_moved(new_hex: Vector2) -> void:
+func on_step_moved(_new_hex: Vector2) -> void:
 	pass
 
 # 当前弹珠主动碰撞其他弹珠时调用（可用于特殊碰撞效果）
-func on_collision_with(other: Marble2D, remaining_steps: int, direction: int) -> void:
+func on_collision_with(_other: Marble2D, _remaining_steps: int, _direction: int) -> void:
 	pass
 
 # 当前弹珠作为"被撞者"时，外部会调用此函数询问步数是否需要调整
 # 返回值将作为实际传给 continue_move 的步数
 # 默认实现是不修改（原样返回）
-func on_collision_as_target(collider: Marble2D, incoming_steps: int, direction: int) -> int:
+func on_collision_as_target(_collider: Marble2D, incoming_steps: int, _direction: int) -> int:
 	return incoming_steps
 
 

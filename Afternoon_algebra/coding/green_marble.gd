@@ -4,7 +4,7 @@ extends Marble2D
 # 推挤范围（可被黄球增益提升，初始为1）
 @export var push_range: int = 1
 
-func on_after_move(direction: int, steps: int, success: bool) -> void:
+func on_after_move(_direction: int, _steps: int, success: bool) -> void:
 	if success and is_alive:
 		var _coords = GreenMarbleHelper.push_neighbors(self, push_range)
 
