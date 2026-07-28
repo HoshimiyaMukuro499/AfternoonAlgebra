@@ -456,7 +456,7 @@ func select_direction(direction: int):
 		_show_tutorial_visuals()
 	# 常驻方向高亮：显示方向指示
 	if selected_marble and selected_marble.is_alive:
-		hex_grid.highlight_path(selected_marble.get_current_hex(), direction, 5, Color(0.2, 0.85, 1.0, 0.35))
+		hex_grid.highlight_path(selected_marble.get_current_hex(), direction, 5, Color(0.3, 0.8, 1.0, 0.5))
 	current_state = TurnState.DIRECTION_SELECTED
 	print("已选方向，请选择力度")
 	state_changed.emit(current_state)
@@ -1287,7 +1287,7 @@ func _show_tutorial_visuals():
 				var nb = _get_neighbor(hx, d)
 				if not hex_grid.is_out_of_bounds(int(nb.x), int(nb.y)):
 					cells.append(nb)
-			hex_grid.highlight_cells(cells, Color(0.3, 0.7, 1.0, 0.3))
+			hex_grid.highlight_cells(cells, Color(0.4, 0.75, 1.0, 0.45))
 			print("[TutorialVisual] hint=", hint, " cells=", cells.size())
 
 	# highlight_neighbors: 高亮已选弹珠的6个相邻格
@@ -1298,7 +1298,7 @@ func _show_tutorial_visuals():
 			var nb = _get_neighbor(hx, d)
 			if not hex_grid.is_out_of_bounds(int(nb.x), int(nb.y)):
 				cells.append(nb)
-		hex_grid.highlight_cells(cells, Color(0.3, 0.8, 1.0, 0.4))
+		hex_grid.highlight_cells(cells, Color(0.4, 0.85, 1.0, 0.5))
 
 	# highlight_enemy: 高亮敌方弹珠
 	elif hint == "highlight_enemy":
@@ -1306,13 +1306,13 @@ func _show_tutorial_visuals():
 		for m in all_marbles:
 			if is_instance_valid(m) and m.is_alive and m.camp != current_team:
 				cells.append(m.get_current_hex())
-		hex_grid.highlight_cells(cells, Color(1.0, 0.3, 0.3, 0.45))
+		hex_grid.highlight_cells(cells, Color(1.0, 0.4, 0.25, 0.55))
 
 	# show_power_path:N: 显示力度路径预览
 	elif hint.begins_with("show_power_path:"):
 		var power = hint.split(":")[1].to_int()
 		if selected_marble and selected_direction >= 0:
-			hex_grid.highlight_path(selected_marble.get_current_hex(), selected_direction, power, Color(0.2, 0.8, 1.0, 0.45))
+			hex_grid.highlight_path(selected_marble.get_current_hex(), selected_direction, power, Color(0.3, 0.8, 1.0, 0.55))
 
 	# highlight_boundary: 高亮边界危险区
 	elif hint == "highlight_boundary":
@@ -1323,7 +1323,7 @@ func _show_tutorial_visuals():
 	elif hint.begins_with("highlight_direction:"):
 		var d = hint.split(":")[1].to_int()
 		if selected_marble:
-			hex_grid.highlight_path(selected_marble.get_current_hex(), d, 1, Color(0.2, 1.0, 0.3, 0.5))
+			hex_grid.highlight_path(selected_marble.get_current_hex(), d, 1, Color(0.3, 1.0, 0.4, 0.6))
 
 	# highlight_teammates: 高亮可增益队友
 	elif hint == "highlight_teammates":
@@ -1332,7 +1332,7 @@ func _show_tutorial_visuals():
 			if is_instance_valid(m) and m.is_alive and m.camp == current_team:
 				if m.color != MarbleConst.MarbleColor.WHITE and m.color != MarbleConst.MarbleColor.YELLOW:
 					cells.append(m.get_current_hex())
-		hex_grid.highlight_cells(cells, Color(1, 0.85, 0, 0.45))
+		hex_grid.highlight_cells(cells, Color(1, 0.9, 0.15, 0.55))
 
 	# 高亮目标格子（绿球推挤用）
 	elif hint == "highlight_target_cell":
@@ -1347,7 +1347,7 @@ func _show_tutorial_visuals():
 					cnt += 1
 			if cnt > 0:
 				ex = ex / cnt
-				hex_grid.highlight_cells([ex], Color(0.2, 1.0, 0.3, 0.5))
+				hex_grid.highlight_cells([ex], Color(0.3, 1.0, 0.4, 0.6))
 # 重新开始当前教程步骤（弹珠死亡时调用）
 func _restart_tutorial_step():
 	if not tutorial_mode:
@@ -1396,6 +1396,11 @@ func _do_restart_tutorial():
 
 
 func exit_tutorial_mode():
+	# Esc退出时也标记当前章节完成，解锁下一关
+	if tutorial_chapter >= 0:
+		var tm = get_node_or_null("/root/TutorialManager")
+		if tm:
+			tm.mark_completed(tutorial_chapter)
 	tutorial_mode = false
 	_tutorial_free_play = false
 	_tutorial_waiting_for = ""

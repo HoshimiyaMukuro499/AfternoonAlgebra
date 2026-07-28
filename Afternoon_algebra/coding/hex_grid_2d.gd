@@ -84,9 +84,9 @@ var highlight_color: Color = Color(0.5, 0.5, 1.0, 0.3)
 func draw_available_positions(camp: int):
 	highlight_positions = get_available_positions(camp)
 	if camp == MarbleConst.Camp.RED:
-		highlight_color = Color(1.0, 0.5, 0.5, 0.3)
+		highlight_color = Color(1.0, 0.75, 0.3, 0.30)   # 暖金色
 	else:
-		highlight_color = Color(0.5, 0.5, 1.0, 0.3)
+		highlight_color = Color(0.35, 0.7, 1.0, 0.30)    # 天蓝色
 	queue_redraw()
 
 func clear_highlights():
@@ -98,7 +98,7 @@ var dir_highlight_cells: Array = []   # 格子高光 [[Vector2, Color], ...]
 var dir_highlight_lines: Array = []   # 方向连线 [[from, to, Color], ...]  仅用于路径连线，无箭头
 
 # 高亮弹珠周围的可行走方向（常驻功能），显示每个方向的最大移动范围
-func highlight_neighbors(hex: Vector2, max_steps: int = 5, col: Color = Color(0.25, 0.65, 1.0, 0.35)):
+func highlight_neighbors(hex: Vector2, max_steps: int = 5, col: Color = Color(0.3, 0.7, 1.0, 0.5)):
 	dir_highlight_cells.clear()
 	dir_highlight_lines.clear()
 	var dirs = [Vector2(1,0), Vector2(0,1), Vector2(-1,1), Vector2(-1,0), Vector2(0,-1), Vector2(1,-1)]
@@ -116,7 +116,7 @@ func highlight_neighbors(hex: Vector2, max_steps: int = 5, col: Color = Color(0.
 	queue_redraw()
 
 # 高亮指定方向上的路径（力度预览）
-func highlight_path(hex: Vector2, direction: int, steps: int, col: Color = Color(0.2, 0.85, 1.0, 0.4)):
+func highlight_path(hex: Vector2, direction: int, steps: int, col: Color = Color(0.3, 0.8, 1.0, 0.55)):
 	dir_highlight_cells.clear()
 	dir_highlight_lines.clear()
 	var dirs = [Vector2(1,0), Vector2(0,1), Vector2(-1,1), Vector2(-1,0), Vector2(0,-1), Vector2(1,-1)]
@@ -135,7 +135,7 @@ func highlight_path(hex: Vector2, direction: int, steps: int, col: Color = Color
 	queue_redraw()
 
 # 高亮特定格子（教程用：标敌人、标目标位置等）
-func highlight_cells(cells: Array, col: Color = Color(1.0, 0.35, 0.35, 0.45)):
+func highlight_cells(cells: Array, col: Color = Color(1.0, 0.45, 0.3, 0.55)):
 	dir_highlight_cells.clear()
 	dir_highlight_lines.clear()
 	for c in cells:
