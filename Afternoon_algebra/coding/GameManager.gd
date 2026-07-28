@@ -277,8 +277,8 @@ func setup_place_marble(q: int, r: int):
 	hex_grid.clear_highlights()
 	
 	# 检查是否完成
-		
-		# 切换到对方
+		if setup_remaining_marbles[setup_current_team] <= 0:
+			# 切换到对方
 		if setup_current_team == MarbleConst.Camp.RED:
 			setup_current_team = MarbleConst.Camp.BLUE
 		else:
