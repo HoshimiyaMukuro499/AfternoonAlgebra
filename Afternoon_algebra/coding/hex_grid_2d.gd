@@ -20,15 +20,15 @@ func world_to_hex(world_pos: Vector2) -> Vector2:
 
 func is_out_of_bounds(q: int, r: int) -> bool:
 	var s: int = -q - r
-	return abs(q) > grid_radius or abs(r) > grid_radius or abs(s) > grid_radius
+		return abs(q) > grid_radius - shrink_level or abs(r) > grid_radius - shrink_level or abs(s) > grid_radius - shrink_level
 
 func place_marble(marble: Node2D, q: int, r: int) -> void:
-	if marble.has_meta("hex_pos"):
-		var old_pos: Vector2 = marble.get_meta("hex_pos")
-		marbles.erase(old_pos)
-	var hex_pos: Vector2 = Vector2(q, r)
-	marbles[hex_pos] = marble
-	marble.set_meta("hex_pos", hex_pos)
+		if marble.has_meta("hex_pos"):
+			var old_pos: Vector2 = marble.get_meta("hex_pos")
+			marbles.erase(old_pos)
+		var hex_pos: Vector2 = Vector2(q, r)
+		marbles[hex_pos] = marble
+		marble.set_meta("hex_pos", hex_pos)
 	marble.position = hex_to_world(q, r)
 	if marble is Marble2D:
 		marble.update_hex_coord(hex_pos)
@@ -81,6 +81,10 @@ func get_available_positions(camp: int) -> Array:
 var highlight_positions: Array = []
 var highlight_color: Color = Color(0.5, 0.5, 1.0, 0.3)
 
+# ── 缩圈机制 ──
+var shrink_level: int = 0
+var dead_zone_cells: Array = []  # 死区格坐标 [Vector2, ...]
+var dead_zone_color: Color = Color(1.0, 0.12, 0.12, 0.4)  # 红色死区高亮
 func draw_available_positions(camp: int):
 	highlight_positions = get_available_positions(camp)
 	if camp == MarbleConst.Camp.RED:
@@ -147,6 +151,39 @@ func clear_dir_highlights():
 	dir_highlight_lines.clear()
 	queue_redraw()
 
+# ── 缩圈方法 ──
+# 获取当前有效棋盘半径
+func get_effective_radius() -> int:
+	return grid_radius - shrink_level
+
+# 检查坐标是否在死区（因缩圈而失效，非原始界外）
+func is_in_dead_zone(q: int, r: int) -> bool:
+	var d = max(abs(q), abs(r), abs(-q - r))
+	return d > grid_radius - shrink_level and d <= grid_radius
+
+# 执行一次缩圈：shrink_level += 1，返回本次新增的死区格坐标列表
+func apply_shrink() -> Array:
+	var new_dead: Array = []
+	var new_dead_d = grid_radius - shrink_level  # 本次缩圈要杀死的环的 D 值
+	for q in range(-grid_radius, grid_radius + 1):
+		for r in range(-grid_radius, grid_radius + 1):
+			var s = -q - r
+			if abs(s) > grid_radius:
+				continue
+			var d = max(abs(q), abs(r), abs(s))
+			if d == new_dead_d:
+				var coord = Vector2(q, r)
+				new_dead.append(coord)
+				dead_zone_cells.append(coord)
+	shrink_level += 1
+	queue_redraw()
+	return new_dead
+
+# 清除所有死区（重置缩圈）
+func clear_dead_zones() -> void:
+	shrink_level = 0
+	dead_zone_cells.clear()
+		queue_redraw()
 # 绘制单个六边形高光（填充 + 可选描边）
 func _draw_hex_highlight(world_pos: Vector2, fill_color: Color, border_color: Color = Color(1, 1, 1, 0)):
 	var points = PackedVector2Array()
@@ -167,10 +204,15 @@ func _draw_hex_highlight(world_pos: Vector2, fill_color: Color, border_color: Co
 		draw_polyline(outline, border_color, 1.5)
 
 func _draw():
+	# ── 缩圈死区高亮（红色，最底层）──
+	if dead_zone_cells.size() > 0:
+		for cell in dead_zone_cells:
+			var wp = hex_to_world(int(cell.x), int(cell.y))
+			_draw_hex_highlight(wp, dead_zone_color, Color(1.0, 0.25, 0.25, 0.7))
 	if highlight_positions.size() > 0:
-		for pos in highlight_positions:
-			var world_pos = hex_to_world(int(pos.x), int(pos.y))
-			_draw_hex_highlight(world_pos, highlight_color)
+	for pos in highlight_positions:
+		var world_pos = hex_to_world(int(pos.x), int(pos.y))
+		_draw_hex_highlight(world_pos, highlight_color)
 	# 方向高光格子：绘制带描边的六边形
 	for h in dir_highlight_cells:
 		var wp = hex_to_world(int(h[0].x), int(h[0].y))

@@ -182,6 +182,7 @@ func _ready():
 
 func start_setup_phase():
 	setup_phase_active = true
+	hex_grid.clear_dead_zones()
 	setup_state = SetupState.COLOR_SELECT
 	setup_selected_color = -1
 	setup_remaining_marbles = { MarbleConst.Camp.RED: 6, MarbleConst.Camp.BLUE: 6 }
@@ -725,6 +726,11 @@ func _continue_finish_turn():
 		_on_victory(winner)
 		return
 	
+	# 缩圈检查（非教程模式）
+	if not tutorial_mode:
+		_check_zone_shrink()
+		if current_state == TurnState.VICTORY:
+			return
 	# 检查是否有待处理的黄球增益
 	if _pending_yellow_gain:
 		_pending_yellow_gain = false
@@ -913,6 +919,46 @@ func _on_victory(winner: int):
 	print("游戏结束，%s 获胜！" % winner_name)
 	if ui:
 		ui.show_victory(winner_name)
+
+# ── 缩圈机制 ──
+# 检查是否需要缩圈（回合 >= 20 且每 6 回合触发一次）
+func _check_zone_shrink():
+	if turn_number < 20:
+		return
+	if (turn_number - 20) % 6 != 0:
+		return
+	_apply_zone_shrink()
+
+# 执行缩圈：缩小棋盘有效半径，杀死位于死区的弹珠
+func _apply_zone_shrink():
+	var new_dead = hex_grid.apply_shrink()
+	if new_dead.is_empty():
+		return
+
+	var killed_count = 0
+	for marble in all_marbles:
+		if not is_instance_valid(marble) or not marble.is_alive:
+			continue
+		var hex = marble.hex_coord
+		for dead in new_dead:
+			if int(hex.x) == int(dead.x) and int(hex.y) == int(dead.y):
+				marble.die()
+				killed_count += 1
+				break
+
+	var dead_ring = hex_grid.grid_radius - hex_grid.shrink_level + 1
+	var msg = "⚠ 缩圈！棋盘第 %d 环变为死区" % dead_ring
+	if killed_count > 0:
+		msg += "，%d 个弹珠被消灭" % killed_count
+	print(msg)
+	if ui:
+		ui.update_message(msg)
+
+	# 缩圈可能导致一方全灭，检查胜利
+	if not tutorial_mode:
+		var winner = _check_victory()
+		if winner != -1:
+			_on_victory(winner)
 
 func _on_marble_freed(marble: Marble2D):
 	var idx = all_marbles.find(marble)
