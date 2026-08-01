@@ -20,15 +20,15 @@ func world_to_hex(world_pos: Vector2) -> Vector2:
 
 func is_out_of_bounds(q: int, r: int) -> bool:
 	var s: int = -q - r
-		return abs(q) > grid_radius - shrink_level or abs(r) > grid_radius - shrink_level or abs(s) > grid_radius - shrink_level
+	return abs(q) > grid_radius - shrink_level or abs(r) > grid_radius - shrink_level or abs(s) > grid_radius - shrink_level
 
 func place_marble(marble: Node2D, q: int, r: int) -> void:
-		if marble.has_meta("hex_pos"):
-			var old_pos: Vector2 = marble.get_meta("hex_pos")
-			marbles.erase(old_pos)
-		var hex_pos: Vector2 = Vector2(q, r)
-		marbles[hex_pos] = marble
-		marble.set_meta("hex_pos", hex_pos)
+	if marble.has_meta("hex_pos"):
+		var old_pos: Vector2 = marble.get_meta("hex_pos")
+		marbles.erase(old_pos)
+	var hex_pos: Vector2 = Vector2(q, r)
+	marbles[hex_pos] = marble
+	marble.set_meta("hex_pos", hex_pos)
 	marble.position = hex_to_world(q, r)
 	if marble is Marble2D:
 		marble.update_hex_coord(hex_pos)
