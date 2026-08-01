@@ -24,6 +24,11 @@ base_font = ExtResource("3_mae5d")
 
 [sub_resource type="Theme" id="Theme_ai_vs_ai"]
 
+[sub_resource type="Theme" id="Theme_tutorial"]
+
+[sub_resource type="FontVariation" id="FontVariation_tutorial"]
+base_font = ExtResource("3_mae5d")
+
 [node name="Menu" type="Control" unique_id=1085796656]
 layout_mode = 3
 anchors_preset = 15
@@ -75,6 +80,14 @@ theme_override_fonts/font = SubResource("FontVariation_ai_vs_ai")
 theme_override_font_sizes/font_size = 50
 text = "AI 对战 (AI vs AI)"
 
+[node name="tutorial" type="Button" parent="VBoxContainer"]
+layout_mode = 2
+size_flags_vertical = 4
+theme = SubResource("Theme_tutorial")
+theme_override_fonts/font = SubResource("FontVariation_tutorial")
+theme_override_font_sizes/font_size = 50
+text = "新手教程"
+
 [node name="quit" type="Button" parent="VBoxContainer" unique_id=421480167]
 layout_mode = 2
 theme = SubResource("Theme_mae5d")
@@ -86,4 +99,5 @@ text = "退出"
 [connection signal="pressed" from="VBoxContainer/quit" to="." method="_on_quit_pressed"]
 [connection signal="pressed" from="VBoxContainer/ai_start" to="." method="_on_ai_start_pressed"]
 [connection signal="pressed" from="VBoxContainer/ai_vs_ai" to="." method="_on_ai_vs_ai_pressed"]
+[connection signal="pressed" from="VBoxContainer/tutorial" to="." method="_on_tutorial_pressed"]
 

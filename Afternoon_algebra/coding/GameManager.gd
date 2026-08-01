@@ -605,6 +605,8 @@ func _execute_black_move():
 func _red_execute_single_step(direction: int) -> bool:
 	if not selected_marble or not selected_marble.is_alive:
 		return false
+	# 传递正确的剩余步数（红球逐格移动模式下剩余步数 = 总步数 - 已走步数）
+	selected_marble._pending_collision_steps = red_total_steps - red_moved_steps
 	var success = selected_marble._move_step_by_step(direction, 1)
 	return success
 
@@ -676,6 +678,7 @@ func execute_move():
 			for step in range(steps):
 				if not marble.is_alive:
 					break
+				marble._pending_collision_steps = steps - step  # 传递正确剩余步数给碰撞目标
 				var success = marble._move_step_by_step(direction, 1)
 				if not success:
 					break
@@ -1407,8 +1410,8 @@ func exit_tutorial_mode():
 	selected_direction = -1
 	selected_power = 0
 	current_state = TurnState.IDLE
-	# 返回教程章节选择界面
-	get_tree().change_scene_to_file("res://UI/Tutorial.tscn")
+	# 返回主菜单
+	get_tree().change_scene_to_file("res://menu.tscn")
 
 # 辅助：获取邻居坐标
 func _get_neighbor(hex: Vector2, d: int) -> Vector2:

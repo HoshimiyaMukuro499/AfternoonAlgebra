@@ -39,6 +39,10 @@ var _label_node: Label = null
 var boost_count: int = 0
 var _boost_label: Label = null
 
+# 待定碰撞步数覆盖：当 > 0 时，碰撞使用此值而非局部 remaining
+# 用于 execute_move() 中红球逐格移动时，传递正确的剩余步数
+var _pending_collision_steps: int = 0
+
 
 func _ready() -> void:
 	# 自动查找 HexGrid2D 棋盘节点（向上遍历父节点）
@@ -153,12 +157,12 @@ func _move_step_by_step(direction: int, steps: int) -> bool:
 		if other != null and other.is_alive:
 			# 发生弹性碰撞
 			# 当前弹珠停下，被撞弹珠获得当前剩余步数并继续移动
-			var temp = remaining
+			# 优先使用 _pending_collision_steps（用于红球逐格移动时传递正确剩余步数）
+			var transfer_steps = _pending_collision_steps if _pending_collision_steps > 0 else remaining
+			_pending_collision_steps = 0  # 单次使用后清零
+			var temp = transfer_steps
 			# 被撞弹珠有机会修改步数（例如白球被友方碰撞时步数+1）
 			temp = other.on_collision_as_target(self, temp, direction)
-			
-			# 播放碰撞视觉特效（放大效果 + 闪光）
-			_play_collision_effect(other)
 			
 			# 通知当前弹珠发生了碰撞（子类可重写做额外处理）
 			on_collision_with(other, temp, direction)

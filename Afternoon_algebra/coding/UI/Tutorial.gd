@@ -1,5 +1,6 @@
 # Tutorial.gd — 章节选择界面（简洁版）
-# 选章节 → 设 TutorialManager.active_chapter → 跳 main.tscn → 在真实棋盘上互动教学
+# 选章节 → 设 TutorialManager.active_chapter → 跳 tutorial_game.tscn → 在真实棋盘上互动教学
+# 完成/Esc → 返回 menu.tscn
 extends Control
 
 signal tutorial_finished
@@ -73,10 +74,10 @@ func _start_chapter(index: int):
 		tree.change_scene_to_file("res://tutorial_game.tscn")
 
 func _on_skip_pressed():
-	# 跳过教程 → 进入正常游戏
+	# 跳过教程 → 返回主菜单
 	var tree = get_tree()
 	if tree and tree.get_root():
-		tree.change_scene_to_file("res://main.tscn")
+		tree.change_scene_to_file("res://menu.tscn")
 
 func _emit_finish():
 	# 兼容作为子节点嵌入的情况（旧代码路径）
@@ -85,4 +86,4 @@ func _emit_finish():
 	else:
 		var tree = get_tree()
 		if tree and tree.get_root():
-			tree.change_scene_to_file("res://main.tscn")
+			tree.change_scene_to_file("res://menu.tscn")
