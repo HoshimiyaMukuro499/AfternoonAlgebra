@@ -210,9 +210,9 @@ func _draw():
 			var wp = hex_to_world(int(cell.x), int(cell.y))
 			_draw_hex_highlight(wp, dead_zone_color, Color(1.0, 0.25, 0.25, 0.7))
 	if highlight_positions.size() > 0:
-	for pos in highlight_positions:
-		var world_pos = hex_to_world(int(pos.x), int(pos.y))
-		_draw_hex_highlight(world_pos, highlight_color)
+		for pos in highlight_positions:
+			var world_pos = hex_to_world(int(pos.x), int(pos.y))
+			_draw_hex_highlight(world_pos, highlight_color)
 	# 方向高光格子：绘制带描边的六边形
 	for h in dir_highlight_cells:
 		var wp = hex_to_world(int(h[0].x), int(h[0].y))
