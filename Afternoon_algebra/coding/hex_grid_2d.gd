@@ -183,7 +183,7 @@ func apply_shrink() -> Array:
 func clear_dead_zones() -> void:
 	shrink_level = 0
 	dead_zone_cells.clear()
-		queue_redraw()
+	queue_redraw()
 # 绘制单个六边形高光（填充 + 可选描边）
 func _draw_hex_highlight(world_pos: Vector2, fill_color: Color, border_color: Color = Color(1, 1, 1, 0)):
 	var points = PackedVector2Array()
