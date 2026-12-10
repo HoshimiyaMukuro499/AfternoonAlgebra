@@ -1,0 +1,21 @@
+{
+  "alpha": 0.02,
+  "checkpoint_every": 50,
+  "eps_decay_frac": 0.7,
+  "eps_end": 0.02,
+  "eps_start": 0.35,
+  "eval_every": 50,
+  "eval_games": 20,
+  "games": 400,
+  "gamma": 0.99,
+  "lambda": 0.7,
+  "lineup_mode": "mirrored",
+  "max_decisions": 600,
+  "max_turns": 200,
+  "out": "res://ai/rl/runs/main1",
+  "quiet": false,
+  "report_every": 25,
+  "resume": "",
+  "seed": 42,
+  "shaping": 0.1
+}

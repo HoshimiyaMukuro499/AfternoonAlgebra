@@ -9,3 +9,6 @@
 .continue/rules/gut.md
 
 /build
+
+# RL run console logs
+Afternoon_algebra/coding/ai/rl/runs/**/console.log

@@ -13,6 +13,9 @@ const WEIGHT_COLOR_VALUE: float = 20.0
 const WEIGHT_THREAT: float = 30.0
 const WEIGHT_OFFENSE: float = 25.0
 const WEIGHT_CENTER: float = 5.0
+const WEIGHT_EDGE_DANGER: float = 8.0
+const WEIGHT_BOOST: float = 6.0
+const WEIGHT_WHITE_POTENTIAL: float = 4.0
 
 # 各颜色价值（白球最高因变色潜力，黑球最低因不能移动）
 const COLOR_VALUES = {
@@ -61,39 +64,61 @@ func decide(gm: GameManager) -> Dictionary:
 			return _decide_black_target_heuristic(gm)
 		GameManager.TurnState.BLACK_TARGET_PICKING:
 			return _decide_black_approx_direction_heuristic(gm)
+		GameManager.TurnState.YELLOW_GAIN_PICKING:
+			return _decide_yellow_gain_heuristic(gm)
 	return {}
 
 # ── 棋盘评估 ──
 func evaluate(gm: GameManager, for_camp: int) -> float:
 	var score = 0.0
 	var enemy_camp = opponent(for_camp)
-	
+
 	# 1. 弹珠数量优势（权重最高）
 	var my_count = get_alive_marbles(gm, for_camp).size()
 	var enemy_count = get_alive_marbles(gm, enemy_camp).size()
 	score += (my_count - enemy_count) * WEIGHT_MARBLE_COUNT
-	
-	# 2. 位置控制 + 颜色价值
+
+	# 2. 位置控制 + 颜色价值 + 边缘危险 + 增益状态
 	for marble in gm.all_marbles:
 		if not is_instance_valid(marble) or not marble.is_alive:
 			continue
 		var is_mine = (marble.camp == for_camp)
 		var pos_score = _evaluate_position(gm, marble)
 		var color_val = COLOR_VALUES.get(marble.color, 1)
-		
+
+		# 黄球增益状态：被增益过的弹珠（蓝色随从安全 / 绿色范围+1 / 红色步数+1 / 黑色增强）更强
+		var boost = int(marble.get("boost_count", 0))
+
+		# 边缘危险：越靠近棋盘外环越容易被推出界
+		var dist = max(abs(marble.hex_coord.x), abs(marble.hex_coord.y), abs(-marble.hex_coord.x - marble.hex_coord.y))
+		var edge_danger = 0.0
+		if dist >= MarbleConst.GRID_RADIUS - 1:
+			edge_danger = 1.0
+		elif dist >= MarbleConst.GRID_RADIUS - 2:
+			edge_danger = 0.5
+
 		if is_mine:
 			score += pos_score * WEIGHT_POSITION
 			score += color_val * WEIGHT_COLOR_VALUE
+			score += boost * WEIGHT_BOOST
+			score -= edge_danger * WEIGHT_EDGE_DANGER
+			# 未变色的白球仍有变色潜力，价值最高（最宝贵棋子）
+			if marble.color == MarbleConst.MarbleColor.WHITE and not bool(marble.get("has_changed", false)):
+				score += WEIGHT_WHITE_POTENTIAL
 		else:
 			score -= pos_score * WEIGHT_POSITION
 			score -= color_val * WEIGHT_COLOR_VALUE
-	
+			score -= boost * WEIGHT_BOOST
+			score += edge_danger * WEIGHT_EDGE_DANGER
+			if marble.color == MarbleConst.MarbleColor.WHITE and not bool(marble.get("has_changed", false)):
+				score -= WEIGHT_WHITE_POTENTIAL
+
 	# 3. 威胁评估（敌方可能吃掉己方弹珠）
 	score -= _evaluate_threats(gm, for_camp) * WEIGHT_THREAT
-	
+
 	# 4. 己方进攻能力（己方可能吃掉敌方弹珠）
 	score += _evaluate_offense(gm, for_camp) * WEIGHT_OFFENSE
-	
+
 	return score
 
 # 评估单颗弹珠的位置得分（中心区域更高）
@@ -160,6 +185,16 @@ func _evaluate_offense(gm: GameManager, for_camp: int) -> float:
 					total_offense += 1.0 / max(1.0, float(dist))
 	
 	return total_offense
+
+# ── 黄球增益：优先给红球（步数）> 绿球（推距）> 黑球（强化）> 蓝球（随从安全）──
+func _decide_yellow_gain_heuristic(gm: GameManager) -> Dictionary:
+	var camp: int = int(gm._yellow_gain_camp) if "_yellow_gain_camp" in gm else int(gm.current_team)
+	var priority := [MarbleConst.MarbleColor.RED, MarbleConst.MarbleColor.GREEN, MarbleConst.MarbleColor.BLACK, MarbleConst.MarbleColor.BLUE]
+	for color in priority:
+		for m in gm.all_marbles:
+			if is_instance_valid(m) and m.is_alive and int(m.camp) == camp and int(m.color) == color:
+				return {"action": "yellow_gain", "marble": m}
+	return {}
 
 # ── 辅助工具方法 ──
 
@@ -394,9 +429,16 @@ func _decide_select_marble_heuristic(gm: GameManager) -> Dictionary:
 			if dist <= 3:
 				score += 1.0 / max(1.0, float(dist))
 		
-		# 2. 颜色价值加权
+		# 2. 颜色价值加权（白球价值最高，优先出动价值高的棋子）
 		score += COLOR_VALUES.get(marble.color, 1) * 0.5
-		
+
+		# 2.1 未变色的白球仍有变色潜力，额外加分
+		if marble.color == MarbleConst.MarbleColor.WHITE and not bool(marble.get("has_changed", false)):
+			score += 1.0
+
+		# 2.2 已被黄球增益的弹珠更强（随从安全/范围+1/步数+1/增强），优先出动
+		score += int(marble.get("boost_count", 0)) * 0.5
+
 		# 3. 靠近边界（可能把对方推出界）加分
 		var dist_to_center = max(abs(pos.x), abs(pos.y), abs(-pos.x - pos.y))
 		var edge_dist = MarbleConst.GRID_RADIUS - dist_to_center
@@ -487,18 +529,32 @@ func _evaluate_single_direction(gm: GameManager, marble: Marble2D, pos: Vector2,
 	if target_dist_to_center <= MarbleConst.GRID_RADIUS:
 		score += (MarbleConst.GRID_RADIUS - target_dist_to_center) * 0.5
 	
-	# 5. 蓝色：检查随从生成位是否可用
+	# 5. 蓝色：检查随从生成位是否可用，并评估随从出界风险
 	if is_blue:
+		var follower_safe = bool(marble.get("follower_safe", false))
 		var left_dir = (dir + 1) % 6
 		var right_dir = (dir + 5) % 6
 		for spawn_dir in [left_dir, right_dir]:
 			var spawn_pos = _get_neighbor_hex(pos, spawn_dir)
-			if not gm.hex_grid.is_out_of_bounds(int(spawn_pos.x), int(spawn_pos.y)):
-				var existing = gm.hex_grid.get_marble_at(int(spawn_pos.x), int(spawn_pos.y))
-				if existing == null or not existing.is_alive:
-					score += 3.0  # 有随从生成位加分
+			if gm.hex_grid.is_out_of_bounds(int(spawn_pos.x), int(spawn_pos.y)):
+				continue  # 生成位本身出界，无法生成随从（无额外收益/风险）
+			var existing = gm.hex_grid.get_marble_at(int(spawn_pos.x), int(spawn_pos.y))
+			if existing == null or not existing.is_alive:
+				score += 3.0  # 有随从生成位加分
+			else:
+				score -= 2.0  # 生成位被占减分
+
+			# 随从会沿移动方向同步走 power 步；若随从出界且无 follower_safe 增益，蓝球会一起死亡
+			var follower_end = _simulate_line_movement(spawn_pos, dir, power)
+			if gm.hex_grid.is_out_of_bounds(int(follower_end.x), int(follower_end.y)):
+				if follower_safe:
+					score -= 3.0  # 随从会死，但蓝球存活
 				else:
-					score -= 2.0  # 生成位被占减分
+					score -= 40.0  # 随从出界会连累蓝球死亡，必须规避
+			else:
+				# 侧翼越靠内越安全，奖励"生成位安全朝内"的方向
+				var spawn_dist = max(abs(spawn_pos.x), abs(spawn_pos.y), abs(-spawn_pos.x - spawn_pos.y))
+				score += max(0.0, float(MarbleConst.GRID_RADIUS - spawn_dist)) * 0.5
 	
 	return score
 
@@ -506,12 +562,36 @@ func _evaluate_single_direction(gm: GameManager, marble: Marble2D, pos: Vector2,
 func _decide_white_direction(gm: GameManager, marble: Marble2D, pos: Vector2, enemy_camp: int) -> Dictionary:
 	# 白球：往有敌方弹珠的方向走，利用碰撞将对方推出界
 	# 白球被友方碰撞时步数+1，所以也可以往友方密集区走
-	return _evaluate_directions(gm, marble, pos, enemy_camp, 3)
+	# 白球是己方最宝贵的棋子（可变色潜力），优先保证自身安全：
+	# 避免停在棋盘外环（下回合容易被推出界），偏好安全的内侧位置
+	var best_dir = 0
+	var best_score = -9999.0
+	var power = 3
+
+	for dir in range(6):
+		var score = _evaluate_single_direction(gm, marble, pos, dir, enemy_camp, power, false)
+
+		var target_pos = _simulate_line_movement(pos, dir, power)
+		if not gm.hex_grid.is_out_of_bounds(int(target_pos.x), int(target_pos.y)):
+			var target_dist = max(abs(target_pos.x), abs(target_pos.y), abs(-target_pos.x - target_pos.y))
+			var edge_margin = MarbleConst.GRID_RADIUS - target_dist
+			if edge_margin <= 1:
+				score -= 15.0  # 停在最外环，危险
+			elif edge_margin <= 2:
+				score -= 5.0
+
+		if score > best_score:
+			best_score = score
+			best_dir = dir
+
+	return {"action": "select_direction", "direction": best_dir}
 
 # ── 蓝球策略 ──
 func _decide_blue_direction(gm: GameManager, marble: Marble2D, pos: Vector2, enemy_camp: int) -> Dictionary:
 	# 蓝球：选择随从生成位置最优的方向
-	# 随从在两侧生成，考虑随从阻挡对方路径
+	# 随从在两侧生成，随从会沿移动方向同步前进；
+	# 随从出界且无 follower_safe 增益时会连累蓝球一起死亡（见 _evaluate_single_direction 蓝色分支）
+	# 这里额外考虑随从能否堵住敌方路线
 	var best_dir = 0
 	var best_score = -9999.0
 	var power = 3
@@ -542,16 +622,17 @@ func _decide_blue_direction(gm: GameManager, marble: Marble2D, pos: Vector2, ene
 # ── 绿球策略 ──
 func _decide_green_direction(gm: GameManager, marble: Marble2D, pos: Vector2, enemy_camp: int) -> Dictionary:
 	# 绿球：往敌方密集区走，利用推挤一次推动多个敌方弹珠
-	# 推挤范围1格，被推的弹珠只移动1格
-	# 优先瞄准边界附近的敌方弹珠
+	# 推挤范围受 push_range 影响（初始1，可被黄球增益提升）；范围越大越危险
+	# 停止后会对相邻6格的弹珠同时推挤 push_range 格，优先瞄准边界附近的敌方弹珠
+	var push_range = int(marble.get("push_range", 1))
 	var best_dir = 0
 	var best_score = -9999.0
 	var power = 3
-	
+
 	for dir in range(6):
 		var score = _evaluate_single_direction(gm, marble, pos, dir, enemy_camp, power, false)
-		
-		# 绿球特有：检查路径上是否有可推挤的敌方弹珠
+
+		# 绿球特有1：沿移动路径上的碰撞推挤（被撞弹珠沿移动方向被推离）
 		var current = pos
 		for step in range(power):
 			current = _get_neighbor_hex(current, dir)
@@ -565,35 +646,68 @@ func _decide_green_direction(gm: GameManager, marble: Marble2D, pos: Vector2, en
 					score += 20.0  # 一击必杀！
 				else:
 					score += 10.0  # 可以推挤
-		
+
+		# 绿球特有2：移动停止后，对相邻6格弹珠的同时推挤
+		var final_pos = _simulate_line_movement(pos, dir, power)
+		if not gm.hex_grid.is_out_of_bounds(int(final_pos.x), int(final_pos.y)):
+			var pushed_enemy_count = 0
+			for ndir in range(6):
+				var nb = _get_neighbor_hex(final_pos, ndir)
+				if gm.hex_grid.is_out_of_bounds(int(nb.x), int(nb.y)):
+					continue
+				var nb_marble = gm.hex_grid.get_marble_at(int(nb.x), int(nb.y))
+				if nb_marble == null or not nb_marble.is_alive:
+					continue
+				if nb_marble.camp == enemy_camp:
+					pushed_enemy_count += 1
+					# 沿远离绿球的方向 ndir 推 push_range 步，检查是否会被推出界
+					var pushed_end = _simulate_line_movement(nb, ndir, push_range)
+					if gm.hex_grid.is_out_of_bounds(int(pushed_end.x), int(pushed_end.y)):
+						score += 25.0  # 把敌人推出界
+					else:
+						score += 8.0 + float(push_range)  # 推挤伤害，范围越大越强
+				# 友方也会被推，轻微负面（打乱己方阵型）
+				else:
+					score -= 2.0
+
+			# 同时推挤多个敌人，额外加分（连锁收益）
+			if pushed_enemy_count >= 2:
+				score += 6.0
+
 		if score > best_score:
 			best_score = score
 			best_dir = dir
-	
+
 	return {"action": "select_direction", "direction": best_dir}
 
 # ── 黄球策略 ──
 func _decide_yellow_direction(gm: GameManager, marble: Marble2D, pos: Vector2, enemy_camp: int) -> Dictionary:
-	# 黄球：用期望步数做决策，靠近边界时小心步数超出
-	# 实际步数 = 力度 ± 1（至少1步）
-	# 用期望值决策
+	# 黄球：实际步数 = 力度 ± 1（限制在 1~5）
+	# 方向阶段力度未定，用期望值（力度3 → 实际2/3/4）做决策
+	# 关键风险：+1 波动可能把黄球送出界导致死亡，需重点规避
 	var best_dir = 0
 	var best_score = -9999.0
-	
+	var base_power = 3
+	var actual_steps_options = [base_power - 1, base_power, base_power + 1]
+
 	for dir in range(6):
 		var score = 0.0
-		
-		# 评估3种可能的实际步数（期望值）
-		for actual_steps in [2, 3, 4]:
+
+		# 评估3种可能的实际步数（均匀分布期望值）
+		for actual_steps in actual_steps_options:
+			if actual_steps < 1 or actual_steps > 5:
+				continue
 			var prob = 1.0 / 3.0  # 均匀分布
 			var target_pos = _simulate_line_movement(pos, dir, actual_steps)
-			
+
 			if gm.hex_grid.is_out_of_bounds(int(target_pos.x), int(target_pos.y)):
-				# 可能出界自杀
-				if actual_steps > 1:
-					score -= 50.0 * prob
+				# 可能出界自杀；+1 波动（超出期望步数）出界额外加重惩罚
+				var penalty = 50.0
+				if actual_steps > base_power:
+					penalty = 80.0
+				score -= penalty * prob
 				continue
-			
+
 			# 沿途碰撞加分
 			var current = pos
 			for step in range(1, actual_steps + 1):
@@ -604,7 +718,7 @@ func _decide_yellow_direction(gm: GameManager, marble: Marble2D, pos: Vector2, e
 				var other = gm.hex_grid.get_marble_at(int(current.x), int(current.y))
 				if other != null and other.is_alive and other.camp == enemy_camp:
 					score += 15.0 * prob
-			
+
 			# 指向敌方区域
 			var min_dist = 999
 			for enemy in get_alive_marbles(gm, enemy_camp):
@@ -614,11 +728,11 @@ func _decide_yellow_direction(gm: GameManager, marble: Marble2D, pos: Vector2, e
 				if d < min_dist:
 					min_dist = d
 			score += (10.0 / max(1.0, float(min_dist))) * prob
-		
+
 		if score > best_score:
 			best_score = score
 			best_dir = dir
-	
+
 	return {"action": "select_direction", "direction": best_dir}
 
 # ── 力度选择 ──
@@ -661,9 +775,13 @@ func _decide_power_heuristic(gm: GameManager) -> Dictionary:
 				else:
 					score -= 5.0
 		
-		# 如果是在黄球模式下，不做特殊处理（由方向选择处理期望值）
-		if marble.color == MarbleConst.MarbleColor.YELLOW and power == 3:
-			score += 3.0  # 推荐3步（期望值稳定）
+		# 黄球：实际步数可能 ±1 波动，重点检查 +1 波动是否会把黄球送出界
+		if marble.color == MarbleConst.MarbleColor.YELLOW:
+			if power == 3:
+				score += 3.0  # 推荐3步（期望值稳定）
+			var overshoot_pos = _simulate_line_movement(pos, dir, power + 1)
+			if gm.hex_grid.is_out_of_bounds(int(overshoot_pos.x), int(overshoot_pos.y)):
+				score -= 60.0  # +1 波动可能致死，规避该力度
 		
 		if score > best_score:
 			best_score = score
@@ -675,49 +793,63 @@ func _decide_power_heuristic(gm: GameManager) -> Dictionary:
 func _decide_red_power_heuristic(gm: GameManager) -> Dictionary:
 	if not is_instance_valid(gm.selected_marble) or not gm.selected_marble.is_alive:
 		return {"action": "red_power", "power": 3}
-	
+
 	var marble = gm.selected_marble
 	var pos = marble.hex_coord
 	var enemy_camp = opponent(gm.current_team)
-	
-	# 红球：暴力枚举步数1-5，对每种步数用贪心选方向，选综合最好的
-	var best_power = 3
+
+	# 红球：尊重实际 max_steps（默认5，可被黄球增益提升），暴力枚举步数1~max_steps
+	var max_steps = int(marble.get("max_steps", 5))
+	var best_power = min(3, max_steps)
 	var best_score = -9999.0
-	
-	for power in range(1, 6):
+
+	for power in range(1, max_steps + 1):
 		var sim_score = _simulate_red_path(gm, marble, pos, power, enemy_camp)
 		if sim_score > best_score:
 			best_score = sim_score
 			best_power = power
-	
+
 	return {"action": "red_power", "power": best_power}
 
 # 模拟红球路径：用贪心策略逐格选方向
 func _simulate_red_path(gm: GameManager, marble: Marble2D, start_pos: Vector2, steps: int, enemy_camp: int) -> float:
 	var total_score = 0.0
 	var current = start_pos
-	
-	for step in range(steps):
+
+	# 尊重红球实际 max_steps（默认5，可被黄球增益提升）
+	var max_steps = int(marble.get("max_steps", 5))
+	var effective_steps = min(steps, max_steps)
+
+	for step in range(effective_steps):
 		# 对当前步的6个方向评分
 		var best_dir = 0
 		var best_dir_score = -9999.0
-		
+
 		for dir in range(6):
 			var next_pos = _get_neighbor_hex(current, dir)
 			var dir_score = 0.0
-			
+
 			# 出界 = 死亡
 			if gm.hex_grid.is_out_of_bounds(int(next_pos.x), int(next_pos.y)):
 				continue
-			
+
 			# 有弹珠？看是不是敌方的
 			var other = gm.hex_grid.get_marble_at(int(next_pos.x), int(next_pos.y))
 			if other != null and other.is_alive:
 				if other.camp == enemy_camp:
 					dir_score += 25.0  # 吃到敌方弹珠
+					# 红球碰撞规则：被撞目标获得 remaining-2 步，红球继续
+					var remaining = effective_steps - step
+					var push_steps = remaining - 2
+					if push_steps > 0:
+						var pushed_end = _simulate_line_movement(next_pos, dir, push_steps)
+						if gm.hex_grid.is_out_of_bounds(int(pushed_end.x), int(pushed_end.y)):
+							dir_score += 40.0  # 一击把敌人推出界
+						else:
+							dir_score += 5.0
 				else:
 					dir_score -= 10.0  # 撞到友方
-			
+
 			# 向敌方方向前进
 			var min_enemy_dist = 999.0
 			for enemy in get_alive_marbles(gm, enemy_camp):
@@ -727,25 +859,25 @@ func _simulate_red_path(gm: GameManager, marble: Marble2D, start_pos: Vector2, s
 				if d < min_enemy_dist:
 					min_enemy_dist = d
 			dir_score += 15.0 / max(1.0, min_enemy_dist)
-			
+
 			# 靠近边界加分（有机会把敌方推出界）
 			var dist_to_edge = MarbleConst.GRID_RADIUS - max(abs(next_pos.x), abs(next_pos.y), abs(-next_pos.x - next_pos.y))
 			if dist_to_edge <= 1:
 				dir_score += 5.0
-			
+
 			if dir_score > best_dir_score:
 				best_dir_score = dir_score
 				best_dir = dir
-		
+
 		# 更新位置
 		total_score += best_dir_score
 		current = _get_neighbor_hex(current, best_dir)
-		
+
 		# 如果当前位置有敌方弹珠（碰撞），加分
 		var enemy_at_pos = gm.hex_grid.get_marble_at(int(current.x), int(current.y))
 		if enemy_at_pos != null and enemy_at_pos.is_alive and enemy_at_pos.camp == enemy_camp:
 			total_score += 10.0
-	
+
 	return total_score
 
 # ── 红球专属：逐格方向选择 ──
@@ -773,6 +905,15 @@ func _decide_red_direction_heuristic(gm: GameManager) -> Dictionary:
 		if other != null and other.is_alive:
 			if other.camp == enemy_camp:
 				dir_score += 25.0  # 吃到敌方弹珠
+				# 红球碰撞：被撞目标获得 remaining-2 步；这一步若能把敌人推出界则强烈加分
+				var remaining = gm.red_total_steps - gm.red_moved_steps
+				var push_steps = remaining - 2
+				if push_steps > 0:
+					var pushed_end = _simulate_line_movement(next_pos, dir, push_steps)
+					if gm.hex_grid.is_out_of_bounds(int(pushed_end.x), int(pushed_end.y)):
+						dir_score += 40.0  # 这一步直接把敌人撞出界
+					else:
+						dir_score += 5.0
 			else:
 				dir_score -= 10.0  # 撞到友方
 		
@@ -810,26 +951,31 @@ func _decide_black_target_heuristic(gm: GameManager) -> Dictionary:
 	if enemy_marbles.size() == 0:
 		push_error("HeuristicAI: 黑球没有敌方目标可选")
 		return {}
-	
+
+	# 黑球自身状态：增强（enhanced）时强制移动固定为3步，更可靠、射程更远
+	var black_marble = gm.selected_marble
+	var enhanced = bool(black_marble.get("enhanced", false)) if is_instance_valid(black_marble) else false
+	var forced_steps = 3 if enhanced else 2  # 未增强时随机2或3步，按较保守的2步估计
+
 	# 评分每个敌方目标
 	var best_target = enemy_marbles[0]
 	var best_score = -9999.0
-	
+
 	for enemy in enemy_marbles:
 		if not is_instance_valid(enemy) or not enemy.is_alive:
 			continue
 		var pos = enemy.hex_coord
 		var score = 0.0
-		
+
 		# 1. 靠近棋盘边缘的优先（容易被黑球推出界）
 		var dist_to_center = max(abs(pos.x), abs(pos.y), abs(-pos.x - pos.y))
 		var edge_dist = MarbleConst.GRID_RADIUS - dist_to_center
 		score += (MarbleConst.GRID_RADIUS - edge_dist) * 1.0  # 越靠近边缘分越高
-		
+
 		# 2. 高价值颜色优先（优先消灭白/蓝）
 		score += COLOR_VALUES.get(enemy.color, 1) * 2.0
-		
-		# 3. 与其附近友方密集程度（黑球推出会导致连带碰撞）
+
+		# 3. 与目标附近友方密集程度（黑球推出会导致连带碰撞）
 		var friend_nearby = 0
 		for friend in get_alive_marbles(gm, gm.current_team):
 			if not is_instance_valid(friend):
@@ -838,7 +984,7 @@ func _decide_black_target_heuristic(gm: GameManager) -> Dictionary:
 			if d <= 2:
 				friend_nearby += 1
 		score -= friend_nearby * 3.0  # 附近有友方可能误伤
-		
+
 		# 4. 敌方周围是否有其他敌方弹珠（推出界可能导致连锁反应）
 		var enemy_nearby = 0
 		for other_enemy in enemy_marbles:
@@ -848,11 +994,20 @@ func _decide_black_target_heuristic(gm: GameManager) -> Dictionary:
 			if d <= 2:
 				enemy_nearby += 1
 		score += enemy_nearby * 1.0  # 周边敌方多，碰撞效果更好
-		
+
+		# 5. 哪些方向能把目标强制移出界（方向越多、越靠边缘越值得选）
+		#    增强黑球固定3步更可靠，权重更高
+		var offboard_dirs = 0
+		for d in range(6):
+			var forced_end = _simulate_line_movement(pos, d, forced_steps)
+			if gm.hex_grid.is_out_of_bounds(int(forced_end.x), int(forced_end.y)):
+				offboard_dirs += 1
+		score += offboard_dirs * (3.0 if enhanced else 1.5)
+
 		if score > best_score:
 			best_score = score
 			best_target = enemy
-	
+
 	return {"action": "select_enemy", "marble": best_target}
 # ── 黑球专属：选择大致方向（倾向指向棋盘外）──
 func _decide_black_approx_direction_heuristic(gm: GameManager) -> Dictionary:
@@ -860,9 +1015,9 @@ func _decide_black_approx_direction_heuristic(gm: GameManager) -> Dictionary:
 	if enemy and is_instance_valid(enemy) and enemy.is_alive:
 		var q = enemy.hex_coord.x
 		var r = enemy.hex_coord.y
-		
+
 		# 根据敌方坐标计算6个方向的"出界评分"
-		# 模拟走3步，算出界概率
+		# 强制移动步数为 2 或 3（增强黑球固定3步），用3步（上限）估计出界方向，倾向把目标推向外侧
 		var dir_scores = []
 		for dir in range(6):
 			var score = 0
@@ -873,16 +1028,16 @@ func _decide_black_approx_direction_heuristic(gm: GameManager) -> Dictionary:
 					score += 1
 				current = neighbor
 			dir_scores.append(score)
-		
-		# 选最高分方向
+
+		# 选最高分方向（越早出界、出界越多，分数越高）
 		var best_dir = 0
 		var best_score = -1
 		for dir in range(6):
 			if dir_scores[dir] > best_score:
 				best_score = dir_scores[dir]
 				best_dir = dir
-		
+
 		return {"action": "select_approx_direction", "direction": best_dir}
-	
+
 	# 没有目标信息，随机选方向
 	return {"action": "select_approx_direction", "direction": randi() % 6}

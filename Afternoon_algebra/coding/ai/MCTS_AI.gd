@@ -82,7 +82,9 @@ func _init():
 func decide(gm: GameManager) -> Dictionary:
 	if gm.setup_phase_active:
 		return _decide_setup_mcts(gm)
-	
+	if gm.current_state == GameManager.TurnState.YELLOW_GAIN_PICKING:
+		return _decide_yellow_gain(gm)
+
 	# 构建当前游戏状态快照
 	var snapshot = _capture_state(gm)
 	
@@ -104,6 +106,16 @@ func decide(gm: GameManager) -> Dictionary:
 				break
 	
 	return best_action
+
+# ── 黄球增益：优先红 > 绿 > 黑 > 蓝 ──
+func _decide_yellow_gain(gm: GameManager) -> Dictionary:
+	var camp: int = int(gm._yellow_gain_camp) if "_yellow_gain_camp" in gm else int(gm.current_team)
+	var priority := [MarbleConst.MarbleColor.RED, MarbleConst.MarbleColor.GREEN, MarbleConst.MarbleColor.BLACK, MarbleConst.MarbleColor.BLUE]
+	for color in priority:
+		for m in gm.all_marbles:
+			if is_instance_valid(m) and m.is_alive and int(m.camp) == camp and int(m.color) == color:
+				return {"action": "yellow_gain", "marble": m}
+	return {}
 
 # ── 选珠阶段（使用启发式策略，MCTS 不参与选珠）──
 func _decide_setup_mcts(gm: GameManager) -> Dictionary:

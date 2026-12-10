@@ -1,0 +1,178 @@
+\documentclass[11pt,a4paper,fontset=windows]{ctexart}
+
+\usepackage[margin=2.1cm,top=1.9cm,bottom=1.9cm]{geometry}
+\usepackage{fontspec}
+\setmainfont{Segoe UI}
+\setsansfont{Segoe UI}
+\setmonofont{Consolas}
+\setCJKmainfont{Microsoft YaHei}
+\usepackage{booktabs}
+\usepackage{tabularx}
+\usepackage{array}
+\usepackage{graphicx}
+\usepackage{xcolor}
+\usepackage{amsmath}
+\usepackage{amssymb}
+\usepackage[most]{tcolorbox}
+\usepackage{titlesec}
+\usepackage{enumitem}
+\usepackage{caption}
+\usepackage{float}
+\usepackage[hidelinks]{hyperref}
+
+\definecolor{ink}{HTML}{1F2A37}
+\definecolor{muted}{HTML}{6B7280}
+\definecolor{robin}{HTML}{5FB7C9}
+\definecolor{robind}{HTML}{2E8B9E}
+\definecolor{robinl}{HTML}{E8F5F8}
+\definecolor{coral}{HTML}{E07A5F}
+\definecolor{gold}{HTML}{D9A441}
+
+\color{ink}
+\setlength{\parindent}{0pt}
+\setlength{\parskip}{4pt}
+\renewcommand{\arraystretch}{1.08}
+\titleformat{\section}{\large\bfseries\color{robind}}{\thesection}{0.6em}{}
+\titlespacing*{\section}{0pt}{11pt}{4pt}
+\captionsetup{font=small,labelfont=bf,skip=4pt}
+\setlist[itemize]{leftmargin=1.2em,itemsep=1.5pt,topsep=2pt}
+
+\begin{document}
+\pagestyle{plain}
+
+\begin{center}
+{\fontsize{25}{29}\selectfont\bfseries 六方对弈 · 强化学习训练报告}\\[5pt]
+{\large\color{muted} 自对弈 TD($\lambda$) · 1-ply 前瞻 · 24 项评分特征}\\[3pt]
+{\small\color{muted} 2026-12-10 · AfternoonAlgebra}
+\end{center}
+\vspace{-2pt}
+{\color{robin}\rule{\linewidth}{2pt}}
+
+\vspace{4pt}
+\noindent
+\begin{minipage}[t]{0.235\textwidth}\centering
+\begin{tcolorbox}[enhanced,colback=robinl,colframe=robinl,boxrule=0pt,arc=2mm,left=1mm,right=1mm,top=2.5mm,bottom=2.5mm]
+{\fontsize{23}{26}\selectfont\bfseries 400}\\[1pt]{\small\color{muted}自对弈局数}
+\end{tcolorbox}
+\end{minipage}\hfill
+\begin{minipage}[t]{0.235\textwidth}\centering
+\begin{tcolorbox}[enhanced,colback=robinl,colframe=robinl,boxrule=0pt,arc=2mm,left=1mm,right=1mm,top=2.5mm,bottom=2.5mm]
+{\fontsize{23}{26}\selectfont\bfseries\textcolor{robind}{64.0\%}}\\[1pt]{\small\color{muted}对贪心 AI（100 局）}
+\end{tcolorbox}
+\end{minipage}\hfill
+\begin{minipage}[t]{0.235\textwidth}\centering
+\begin{tcolorbox}[enhanced,colback=robinl,colframe=robinl,boxrule=0pt,arc=2mm,left=1mm,right=1mm,top=2.5mm,bottom=2.5mm]
+{\fontsize{23}{26}\selectfont\bfseries\textcolor{robind}{100\%}}\\[1pt]{\small\color{muted}对随机 AI（40 局）}
+\end{tcolorbox}
+\end{minipage}\hfill
+\begin{minipage}[t]{0.205\textwidth}\centering
+\begin{tcolorbox}[enhanced,colback=robinl,colframe=robinl,boxrule=0pt,arc=2mm,left=1mm,right=1mm,top=2.5mm,bottom=2.5mm]
+{\fontsize{23}{26}\selectfont\bfseries 24}\\[1pt]{\small\color{muted}评分项目}
+\end{tcolorbox}
+\end{minipage}
+
+\section{系统概览}
+
+本系统把《六方对弈：弹珠碰撞战》抽象成\textbf{可克隆、无场景树}的纯逻辑环境，用自对弈 TD($\lambda$) 训练一个线性价值函数，再用 1-ply 前瞻选择动作。训练与评测完全可在 \texttt{godot --headless} 下运行，实时输出胜率；训练出的权重直接接回游戏，\textbf{AI vs AI} 与\textbf{玩家 vs AI} 两种模式都会加载它。
+
+\begin{itemize}
+\item \texttt{RLGameEnv}：完整实现六色规则、弹性碰撞、白球变色、黄球增益、黑球强制移动与第 20 回合开始的缩圈。
+\item \texttt{RLFeatures}：24 项\textbf{反对称}特征：$\phi(s,\text{BLUE})=-\phi(s,\text{RED})$，一套权重同时服务红蓝双方，并天然满足零和。
+\item \texttt{RLPolicy}：线性价值 $V(s,\text{camp})=w\cdot\phi(s,\text{camp})$；候选动作先用快速特征初筛，前 16 名再用完整特征复评。
+\item \texttt{RLTrainer}：自对弈、TD($\lambda$)、随机/贪心/历史最佳三路评测、检查点、实时 \texttt{report.md} 与 \texttt{metrics.jsonl}。
+\item \texttt{RLAI}：把 \texttt{GameManager} 的选中状态、红球剩余步数、黄球增益目标等映射成环境状态，再翻译回游戏动作。
+\end{itemize}
+
+\section{训练方法}
+
+\begin{itemize}
+\item \textbf{自对弈}：红蓝共用一套权重，随机先后手与镜像阵容；探索率从 $0.35$ 退火到 $0.02$。
+\item \textbf{TD($\lambda$)}：$\delta_t=r_t+\gamma V(s_{t+1},\text{mover}_t)-V(s_t,\text{mover}_t)$，其中换人时 $V(s_{t+1},\text{mover}_t)=-V(s_{t+1},\text{next\_mover})$。
+\item \textbf{奖励}：终局胜 $+1$、负 $-1$；势函数奖励塑形系数 $0.10$，只用于加速早期学习，可设 \texttt{--shaping 0} 关闭。
+\item \textbf{评测}：每 50 局对随机 AI、贪心 AI、历史最佳各打 20 局，交替先后手；最终用 100 局复测确认。
+\end{itemize}
+
+\begin{tcolorbox}[enhanced,colback=robinl,colframe=robin,boxrule=0.5pt,arc=1.2mm,left=2.2mm,right=2.2mm,top=1.6mm,bottom=1.6mm]
+\textbf{关键修正：资格迹的视角翻转。} 特征定义在“行动方视角”，当行动方切换时资格迹必须取反：
+$e\leftarrow -e$ 后再做 $e\leftarrow\gamma\lambda e+\phi(s_t)$。否则红蓝两方的梯度会互相抵消，训练会明显退化（默认 $\alpha=0.02,\ \gamma=0.99,\ \lambda=0.70$）。
+\end{tcolorbox}
+
+\section{规则速览}
+
+\begin{table}[H]
+\centering
+\small
+\begin{tabularx}{\linewidth}{@{}c l X@{}}
+\toprule
+颜色 & 移动方式 & 关键规则 \\
+\midrule
+白 & 方向 + 力度 1--5 & 被友方碰撞时剩余步数 $+1$；友方非白非黄弹珠死亡时变色（优先未变色白球，可覆盖） \\
+蓝 & 方向 + 力度 1--5 & 移动前在 $\pm60^\circ$ 邻格生成最多 2 个随从；任一随从出界则蓝球死亡（除非有随从安全增益） \\
+绿 & 方向 + 力度 1--5 & 停下后把相邻 6 格弹珠沿远离方向推 \texttt{push\_range} 格 \\
+红 & 力度 $L$ + 逐步方向 & 每步碰撞时把“总剩余步数”交给被撞者，自身停下；可每步转向 \\
+黑 & 不能主动移动 & 选敌方目标和大致方向；实际方向 $=$ 大致方向 $\pm60^\circ$，步数 2/3（强化后固定 3） \\
+黄 & 方向 + 力度 1--5 & 实际力度 $\pm1$；死亡时给己方蓝/绿/红/黑弹珠永久增益 \\
+\bottomrule
+\end{tabularx}
+\caption{六种弹珠的核心规则（环境实现与 \texttt{GameManager} 的实际执行路径一致）}
+\end{table}
+
+\section{评分项目与权重}
+
+24 项评分项目分为六组：\textbf{A 兵力}（存活数与六色数量）、\textbf{B 空间}（中心、边缘、中心区）、\textbf{C 阵型}（友方/敌方邻接、展开度）、\textbf{D 机动}（安全方向）、\textbf{E 特性/增益}（白球潜力、红球步数、绿球推距、黑球强化、蓝球随从安全、黄球资源、总增益）、\textbf{F 战术}（直线威胁、直线击杀机会、行棋节奏）。
+
+\begin{table}[H]
+\centering
+{\scriptsize
+\renewcommand{\arraystretch}{1.0}
+\input{weights_table.tex}}
+\caption{24 项评分项目与第 400 局学到的权重（正值偏好，负值回避）}
+\end{table}
+
+\section{训练曲线}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=\linewidth]{figures/winrate.png}
+\caption{每 50 局评测一次，每次 20 局/对手；橙色虚线为 100 局复测得到的 64.0\%。20 局样本的 95\% 置信区间约 $\pm20\%$，因此曲线波动主要来自样本量。}
+\end{figure}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=\linewidth]{figures/td_weights.png}
+\caption{左：TD 误差 $|\delta|$ 的原始值与 5 点滑动平均；右：权重范数持续增长、探索率 $\varepsilon$ 退火。}
+\end{figure}
+
+\section{最终评测与部署}
+
+\begin{table}[H]
+\centering
+\small
+\input{results_table.tex}
+\caption{最终对战结果（被评测方与对手交替先后手）}
+\end{table}
+
+\begin{tcolorbox}[enhanced,colback=robinl,colframe=robin,boxrule=0.5pt,arc=1.2mm,left=2.2mm,right=2.2mm,top=1.6mm,bottom=1.6mm]
+\textbf{结论：}训练后的线性价值函数 + 1-ply 前瞻在 100 局复测中以 \textbf{64.0\% $\pm$ 9.2\%} 战胜手写贪心基线，对随机 AI \textbf{100\%}（40/40）。第 400 局的权重已部署为 \texttt{ai/rl/weights/best\_weights.json}；游戏菜单中的 \textbf{AI vs AI} 与 \textbf{玩家 vs AI} 都会加载该权重。
+\end{tcolorbox}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.66\linewidth]{figures/weights.png}
+\caption{附：24 项评分权重（第 400 局）。正值偏好，负值回避。}
+\end{figure}
+
+\begin{tcolorbox}[enhanced,colback=white,colframe=robin,boxrule=0.5pt,arc=1.2mm,left=2.2mm,right=2.2mm,top=1.4mm,bottom=1.4mm,title={\small\bfseries 复现与继续训练},coltitle=white,colbacktitle=robind]
+{\ttfamily\footnotesize
+\begin{tabular}{@{}p{\linewidth}@{}}
+godot --headless -s res://ai/rl/train\_headless.gd -- --games 400 --eval-every 50 --eval-games 20 \\
+godot --headless -s res://ai/rl/train\_headless.gd -- --eval-only --weights res://ai/rl/weights/best\_weights.json --eval-games 100 \\
+godot --headless -s res://ai/rl/train\_headless.gd -- --games 3000 --resume res://ai/rl/weights/best\_weights.json --out res://ai/rl/runs/main2
+\end{tabular}}
+\end{tcolorbox}
+
+\vspace{2pt}
+{\small\color{muted}
+\textbf{局限与下一步：}线性价值函数表达力有限，约等于“自动调参的启发式 AI”；可换小型 MLP，或对前 $K$ 个动作做 2-ply 对手最佳回应。当前单线程约 2--5 局/秒，多进程不同随机种子训练后再合并权重是低成本的加速方式。白球变色后的策略差异、蓝球随从互撞、平局裁定是已知简化，详见 \texttt{docs/rl/README.md}。}
+
+\end{document}

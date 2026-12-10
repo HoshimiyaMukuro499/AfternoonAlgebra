@@ -5,7 +5,7 @@ signal state_changed(new_state)
 signal ai_turn_started(camp)  # AI 开始决策
 
 const BlueMarbleHelper = preload("res://BlueMarbleHelper.gd")
-const RandomAIScript = preload("res://ai/RandomAI.gd")
+const RLAIScript = preload("res://ai/RLAI.gd")
 # GameModeManager 已注册为 Autoload，可直接通过全局名称访问
 
 # 方向名称（用于 UI 提示）
@@ -739,6 +739,8 @@ func _continue_finish_turn():
 		if ui:
 			ui.update_message("黄球增益：请选择一个己方弹珠（蓝/绿/红/黑）")
 		state_changed.emit(current_state)
+		if ai_enabled and current_team in ai_teams:
+			_trigger_ai_turn.call_deferred()
 		return
 	
 	# 切换回合（教程模式不换边）
@@ -977,22 +979,22 @@ func _setup_ai_from_menu_mode():
 	
 	match mode:
 		GameModeManager.GameMode.PVAI_BLUE:
-			# 蓝方 AI（玩家 VS AI）
-			var ai = RandomAIScript.new()
+			# 蓝方 AI（玩家 VS AI）：使用训练好的强化学习 AI
+			var ai = RLAIScript.new()
 			set_ai_for_camp(MarbleConst.Camp.BLUE, ai)
-			print("[AI模式] 蓝方由 AI 控制")
+			print("[AI模式] 蓝方由 RL AI 控制")
 		GameModeManager.GameMode.PVAI_RED:
-			# 红方 AI（AI VS 玩家）
-			var ai = RandomAIScript.new()
+			# 红方 AI（AI VS 玩家）：使用训练好的强化学习 AI
+			var ai = RLAIScript.new()
 			set_ai_for_camp(MarbleConst.Camp.RED, ai)
-			print("[AI模式] 红方由 AI 控制")
+			print("[AI模式] 红方由 RL AI 控制")
 		GameModeManager.GameMode.AIVS_AI:
-			# 双方都是 AI
-			var ai_red = RandomAIScript.new()
-			var ai_blue = RandomAIScript.new()
+			# 双方都是强化学习 AI（加载 ai/rl/weights/best_weights.json）
+			var ai_red = RLAIScript.new()
+			var ai_blue = RLAIScript.new()
 			set_ai_for_camp(MarbleConst.Camp.RED, ai_red)
 			set_ai_for_camp(MarbleConst.Camp.BLUE, ai_blue)
-			print("[AI模式] 双方都由 AI 控制")
+			print("[AI模式] 双方都由 RL AI 控制")
 		_:
 			# PvP 模式，不需要 AI
 			print("[PvP模式] 玩家对战")
@@ -1084,6 +1086,8 @@ func _execute_ai_action(action: Dictionary):
 		"select_approx_direction":
 			black_select_approx_direction(action.direction)
 			# black_select_approx_direction 内部会调用 _execute_black_move，然后 _finish_turn
+		"yellow_gain":
+			yellow_select_gain_target(action.marble)
 		# 选珠动作
 		"setup_color":
 			setup_select_color(action.color)

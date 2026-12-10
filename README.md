@@ -21,6 +21,8 @@
     
 - **白球变色机制**：可继承死亡友方能力，战术灵活多变
     
+- **强化学习 AI**：自对弈 TD(λ) 训练，支持 AI vs AI 与玩家 vs AI
+    
 
 ---
 
@@ -69,6 +71,25 @@
     
 - **架构**：策略模式 + 纯函数碰撞结算
     
+
+---
+
+## 🤖 强化学习 AI
+
+游戏内置一套可自主训练的强化学习系统：纯逻辑游戏环境 + 24 项评分特征 + 线性价值函数 + 1-ply 前瞻，使用自对弈 TD(λ) 训练，训练过程实时报告胜率。
+
+- 训练系统：`Afternoon_algebra/coding/ai/rl/`
+- 设计、评分项目与使用说明：[`docs/rl/README.md`](docs/rl/README.md)
+- 训练报告（LaTeX/PDF）：[`docs/rl/RL训练报告.pdf`](docs/rl/RL训练报告.pdf)
+- 100 局复测：对随机 AI **100%**，对手写贪心 AI **64.0% ± 9.2%**
+- 游戏菜单中的 **AI 对战 (AI vs AI)** 与 **人机对战 (vs AI)** 均使用训练后的权重
+
+一键训练：
+
+```powershell
+cd Afternoon_algebra\coding
+.\ai\rl\run_training.ps1 -Games 1000 -EvalEvery 100 -EvalGames 40
+```
 
 ---
 

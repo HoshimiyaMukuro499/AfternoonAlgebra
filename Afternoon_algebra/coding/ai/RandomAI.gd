@@ -31,7 +31,23 @@ func decide(gm: GameManager) -> Dictionary:
 			return _decide_black_target(gm)
 		GameManager.TurnState.BLACK_TARGET_PICKING:
 			return _decide_black_approx_direction(gm)
+		GameManager.TurnState.YELLOW_GAIN_PICKING:
+			return _decide_yellow_gain(gm)
 	return {}
+
+# ── 黄球增益：随机选一个可增益的己方弹珠 ──
+func _decide_yellow_gain(gm: GameManager) -> Dictionary:
+	var camp: int = int(gm._yellow_gain_camp) if "_yellow_gain_camp" in gm else int(gm.current_team)
+	var candidates: Array = []
+	for m in gm.all_marbles:
+		if not is_instance_valid(m) or not m.is_alive or int(m.camp) != camp:
+			continue
+		var c: int = int(m.color)
+		if c == MarbleConst.MarbleColor.BLUE or c == MarbleConst.MarbleColor.GREEN or c == MarbleConst.MarbleColor.RED or c == MarbleConst.MarbleColor.BLACK:
+			candidates.append(m)
+	if candidates.is_empty():
+		return {}
+	return {"action": "yellow_gain", "marble": candidates[randi() % candidates.size()]}
 
 func _decide_setup(gm: GameManager) -> Dictionary:
 	match gm.setup_state:
