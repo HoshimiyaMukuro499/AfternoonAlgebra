@@ -99,7 +99,19 @@ func clear_highlights():
 
 # ── 通用方向高光系统（教程+正式比赛共用） ──
 var dir_highlight_cells: Array = []   # 格子高光 [[Vector2, Color], ...]
-var dir_highlight_lines: Array = []   # 方向连线 [[from, to, Color], ...]  仅用于路径连线，无箭头
+var dir_highlight_lines: Array = []   # 方向连线 [[from, to, Color], ...]
+
+# 仅显示 AI 实战动作时共享，按触发顺序播放移动和碰撞。
+var ai_move_tween: Tween
+var _ai_focus: Array[Vector2] = []
+
+func preview_ai_move(origin: Vector2, direction: int, steps: int, source: Vector2 = Vector2.INF):
+	clear_dir_highlights()
+	_ai_focus.append(origin)
+	if source != Vector2.INF:
+		_ai_focus.append(source)
+	if direction >= 0:
+		highlight_path(origin, direction, steps, Color(1.0, 0.66, 0.16, 0.85))
 
 # 高亮弹珠周围的可行走方向（常驻功能），显示每个方向的最大移动范围
 func highlight_neighbors(hex: Vector2, max_steps: int = 5, col: Color = Color(0.3, 0.7, 1.0, 0.5)):
@@ -135,6 +147,8 @@ func highlight_path(hex: Vector2, direction: int, steps: int, col: Color = Color
 		dir_highlight_cells.append([cur, Color(col.r, col.g, col.b, alpha)])
 		# 连线（无箭头，细线）
 		dir_highlight_lines.append([prev, cur, Color(col.r, col.g, col.b, alpha * 0.6)])
+		if not _ai_focus.is_empty() and marbles.has(cur):
+			break
 		prev = cur
 	queue_redraw()
 
@@ -147,6 +161,7 @@ func highlight_cells(cells: Array, col: Color = Color(1.0, 0.45, 0.3, 0.55)):
 	queue_redraw()
 
 func clear_dir_highlights():
+	_ai_focus.clear()
 	dir_highlight_cells.clear()
 	dir_highlight_lines.clear()
 	queue_redraw()
@@ -230,3 +245,14 @@ func _draw():
 		var fw = hex_to_world(int(ln[0].x), int(ln[0].y))
 		var tw = hex_to_world(int(ln[1].x), int(ln[1].y))
 		draw_line(fw, tw, ln[2], 2.5)
+		if not _ai_focus.is_empty():
+			var tip := fw.lerp(tw, 0.62)
+			var back := (fw - tw).normalized() * cell_size * 0.36
+			draw_polyline(PackedVector2Array([tip + back.rotated(0.65), tip, tip + back.rotated(-0.65)]), Color.WHITE, 4.0, true)
+	# 黑球强制移动时同时指出出手者和被推的目标。
+	for cell in _ai_focus:
+		var center := hex_to_world(int(cell.x), int(cell.y))
+		if cell != _ai_focus.front():
+			var target := hex_to_world(int(_ai_focus[0].x), int(_ai_focus[0].y))
+			draw_dashed_line(center, target, Color.GOLD, 3.0, 9.0)
+		draw_arc(center, cell_size * 0.73, 0, TAU, 40, Color.GOLD, 5.0, true)

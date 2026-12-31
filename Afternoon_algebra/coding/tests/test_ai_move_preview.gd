@@ -1,0 +1,80 @@
+# AI 回合预告与动画只影响表现，不改变棋盘的结算顺序。
+class_name TestAIMovePreview
+extends "res://tests/base_test.gd"
+
+const RIGHT := MarbleConst.HexDirection.RIGHT
+
+var gm: GameManager
+var grid: HexGrid2D
+
+func before_each() -> void:
+	gm = GameManager.new()
+	grid = HexGrid2D.new()
+	grid.cell_size = 32.0
+	gm.hex_grid = grid
+
+func after_each() -> void:
+	gm.free()
+	grid.free()
+
+func _place(q: int, camp: int, color: int) -> Marble2D:
+	var marble := Marble2D.new()
+	marble.camp = camp
+	marble.color = color
+	marble.hex_grid = grid
+	grid.add_child(marble)
+	grid.place_marble(marble, q, 0)
+	return marble
+
+func test_ai_preview_stops_at_first_contact_and_clears() -> void:
+	_place(2, MarbleConst.Camp.BLUE, MarbleConst.MarbleColor.GREEN)
+	grid.preview_ai_move(Vector2.ZERO, RIGHT, 5)
+	assert_eq(grid.dir_highlight_lines.size(), 2)
+	assert_eq(grid.dir_highlight_cells.back()[0], Vector2(2, 0))
+	grid.clear_dir_highlights()
+	assert_true(grid.dir_highlight_cells.is_empty())
+	grid.highlight_path(Vector2.ZERO, RIGHT, 5)
+	assert_eq(grid.dir_highlight_lines.size(), 5, "玩家原有的方向高亮不受影响")
+
+func test_ai_slide_keeps_all_steps_without_delaying_board_state() -> void:
+	var m := _place(0, MarbleConst.Camp.RED, MarbleConst.MarbleColor.WHITE)
+	add_child(grid)
+	grid.ai_move_tween = grid.create_tween()
+	m.move(RIGHT, 3)
+	assert_eq(m.get_current_hex(), Vector2(3, 0))
+	assert_eq(m.position, Vector2.ZERO)
+	grid.ai_move_tween.custom_step(0.15)
+	assert_almost_eq(m.position.x, grid.hex_to_world(1, 0).x, 0.001)
+	grid.ai_move_tween.custom_step(0.31)
+	assert_eq(m.position, grid.hex_to_world(3, 0))
+
+func test_ai_preview_rejects_player_power_and_cancel() -> void:
+	var handler = preload("res://InputHandler.gd").new()
+	handler.game_manager = gm
+	gm.set_ai_for_camp(MarbleConst.Camp.RED, RefCounted.new())
+	gm.select_marble(_place(0, MarbleConst.Camp.RED, MarbleConst.MarbleColor.RED))
+	var key := InputEventKey.new()
+	key.pressed = true
+	key.keycode = KEY_2
+	handler._input(key)
+	assert_eq(gm.current_state, GameManager.TurnState.MARBLE_SELECTED)
+	var click := InputEventMouseButton.new()
+	click.pressed = true
+	click.button_index = MOUSE_BUTTON_RIGHT
+	handler._unhandled_input(click)
+	assert_eq(gm.current_state, GameManager.TurnState.MARBLE_SELECTED)
+	gm.remove_ai_for_camp(MarbleConst.Camp.RED)
+	handler._input(key)
+	assert_eq(gm.current_state, GameManager.TurnState.RED_DIRECTION_PICKING)
+	handler.free()
+
+func test_ai_new_turn_cancels_previous_announcement_timer() -> void:
+	var timer := Timer.new()
+	add_child(timer)
+	gm._postpone_finish_timer = timer
+	gm._postpone_finish_pending = true
+	timer.start(2.0)
+	gm.start_turn()
+	assert_true(timer.is_stopped())
+	assert_false(gm._postpone_finish_pending)
+	timer.free()

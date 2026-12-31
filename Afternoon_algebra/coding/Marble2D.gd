@@ -180,25 +180,26 @@ func _move_step_by_step(direction: int, steps: int) -> bool:
 			var old_world = hex_grid.hex_to_world(int(prev_hex.x), int(prev_hex.y))
 			
 			# 先更新游戏逻辑位置（marbles 字典 + meta）
+			var visual_start := position
 			hex_grid.move_marble(self, current, next)
 			current = next
 			remaining -= 1
 			hex_coord = current   # 更新缓存坐标
 			var new_world = hex_grid.hex_to_world(int(current.x), int(current.y))
 			
-			# 弹珠平滑滑动动画（链式：如果前一步的动画还在播放，覆盖到新位置）
-			if _slide_tween and _slide_tween.is_running():
-				_slide_tween.kill()
-			position = old_world
-			# headless/测试模式下无场景树，直接瞬移
-			if is_inside_tree():
+			# 棋盘位置立即结算，AI 的每一格动画按顺序播放，不覆盖前一步。
+			if not is_inside_tree():
+				position = new_world
+			elif hex_grid.ai_move_tween and hex_grid.ai_move_tween.is_running():
+				position = visual_start
+				hex_grid.ai_move_tween.tween_callback(_create_move_trail.bind(prev_hex, old_world, new_world))
+				hex_grid.ai_move_tween.tween_property(self, "position", new_world, 0.15)
+			else:
+				if _slide_tween and _slide_tween.is_running():
+					_slide_tween.kill()
+				position = old_world
 				_slide_tween = get_tree().create_tween().set_parallel(false)
 				_slide_tween.tween_property(self, "position", new_world, 0.12).set_ease(Tween.EASE_OUT).set_trans(Tween.TRANS_SINE)
-			else:
-				position = new_world
-			
-			# 创建移动轨迹阴影（旧位置幽灵 + 路径连线 + 滑行残影）
-			if is_inside_tree():
 				_create_move_trail(prev_hex, old_world, new_world)
 			# 每移动一步后的钩子（例如绿球推挤可在此触发）
 			on_step_moved(current)
