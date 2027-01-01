@@ -51,12 +51,14 @@ static func move_followers(marble: Marble2D, followers: Array[Node2D], direction
 		# 逻辑仍立即结算；AI 回合把随从逐格排在共享队列里，并保留到动画播完。
 		if target != start and marble.hex_grid.ai_move_tween and marble.hex_grid.ai_move_tween.is_running():
 			f.position = visual_start
-			marble.hex_grid.queue_motion_hint(start, target, Color(0.25, 0.92, 1.0, 0.95), 0.38)
+			marble.hex_grid.queue_motion_hint(start, target, Color(0.25, 0.92, 1.0, 0.95), 0.38, 0)
 			var cursor = start
+			var visual_from = visual_start
 			while cursor != target:
 				cursor = marble.get_neighbor_hex(cursor, direction)
 				var step_world = marble.hex_grid.hex_to_world(int(cursor.x), int(cursor.y))
-				marble.hex_grid.ai_move_tween.tween_property(f, "position", step_world, 0.15)
+				marble.hex_grid.queue_node_slide(f, visual_from, step_world, 0.15, 0)
+				visual_from = step_world
 	
 	return true
 
@@ -93,7 +95,7 @@ static func clear_followers(marble: Marble2D, followers: Array[Node2D]) -> void:
 	followers.clear()
 	var grid = marble.hex_grid if is_instance_valid(marble) else null
 	if grid and grid.ai_move_tween and grid.ai_move_tween.is_running():
-		grid.ai_move_tween.tween_callback(_finalize_followers.bind(grid, pending))
+		grid.queue_move_callback(_finalize_followers.bind(grid, pending), 2)
 	else:
 		_finalize_followers(grid, pending)
 

@@ -6,6 +6,8 @@ extends "res://MoveStrategyBase.gd"
 const BlueMarbleHelper = preload("res://BlueMarbleHelper.gd")
 
 func execute(marble: Marble2D, direction: int, steps: int) -> bool:
+	if marble.hex_grid:
+		marble.hex_grid.begin_move_batch()
 	# 获取已生成的随从列表
 	var followers: Array[Node2D] = []
 	if marble.has_method("get_temp_followers"):
@@ -42,6 +44,8 @@ func execute(marble: Marble2D, direction: int, steps: int) -> bool:
 				marble.die()
 	
 	BlueMarbleHelper.clear_followers(marble, followers)
+	if marble.hex_grid:
+		marble.hex_grid.end_move_batch()
 	return marble.is_alive
 
 func on_death(marble: Marble2D) -> void:

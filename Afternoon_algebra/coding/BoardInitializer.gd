@@ -147,6 +147,29 @@ static func create_marble_for_setup(color: int, camp: int, hex_grid: HexGrid2D, 
 	hex_grid.place_marble(marble, q, r)
 	return marble
 
+# 按悔棋快照恢复节点。优先使用原场景，这样已变色的白球仍保持 WhiteMarble，
+# 不会因为 snapshot.color 是蓝色就被错误重建成普通 BlueMarble。
+static func create_marble_from_snapshot(state: Dictionary, hex_grid: HexGrid2D) -> Marble2D:
+	var color_value = int(state.get("color", MarbleConst.MarbleColor.WHITE))
+	var camp_value = int(state.get("camp", MarbleConst.Camp.RED))
+	var scene_path = str(state.get("scene_path", ""))
+	var marble: Marble2D
+	if scene_path != "" and ResourceLoader.exists(scene_path):
+		var packed := load(scene_path) as PackedScene
+		if packed:
+			marble = packed.instantiate() as Marble2D
+	if not marble:
+		marble = _create_marble(color_value, camp_value)
+	marble.skip_placement_effect = true
+	marble.color = color_value as MarbleConst.MarbleColor
+	marble.camp = camp_value as MarbleConst.Camp
+	hex_grid.add_child(marble)
+	marble.restore_runtime_state(state)
+	var hex: Vector2 = state.get("hex", Vector2.ZERO)
+	hex_grid.place_marble(marble, int(hex.x), int(hex.y))
+	marble.update_label()
+	return marble
+
 # 创建弹珠实例
 static func _create_marble(color: int, camp: int) -> Marble2D:
 	var scene_path = _get_marble_scene_path(color)

@@ -212,13 +212,13 @@ static func _metrics(state: Dictionary, camp: int, occ: PackedInt32Array, list: 
 
 		boost += int(m.get("boost_count", 0)) * 2
 		boost += int(m.get("push_range", 1)) - 1
-		boost += int(m.get("max_steps", 5)) - 5
+		boost += int(m.get("max_steps", 4)) - 4
 		if bool(m.get("enhanced", false)):
 			boost += 1
 		if bool(m.get("follower_safe", false)):
 			boost += 1
 		if color == RED:
-			red_mob += int(m.get("max_steps", 5))
+			red_mob += int(m.get("max_steps", 4))
 		elif color == GREEN:
 			green_push += int(m.get("push_range", 1))
 		elif color == BLACK and bool(m.get("enhanced", false)):

@@ -94,6 +94,8 @@ var _is_black_move: bool = false
 # 在显示移动播报后延迟执行回合后续逻辑
 var _postpone_finish_timer: Timer
 var _postpone_finish_pending: bool = false
+const MAX_REWIND_CHECKPOINTS := 20
+var _rewind_history: Array[Dictionary] = []
 
 # 随机阵型名称列表
 const FORMATION_NAMES = [
@@ -189,6 +191,7 @@ func _ready():
 
 func start_setup_phase():
 	setup_phase_active = true
+	_rewind_history.clear()
 	hex_grid.clear_dead_zones()
 	setup_state = SetupState.COLOR_SELECT
 	setup_selected_color = -1
@@ -416,6 +419,8 @@ func start_turn():
 	black_target_marble = null
 	black_approx_direction = -1
 	turn_number += 1
+	if not tutorial_mode and not is_ai_turn():
+		_record_rewind_checkpoint()
 	var turn_text = "第 %d 回合，%s 方行动" % [turn_number, "红" if current_team == MarbleConst.Camp.RED else "蓝"]
 	print(turn_text)
 	if ui:
@@ -445,7 +450,7 @@ func select_marble(marble):
 	elif marble.color == MarbleConst.MarbleColor.RED:
 		# 红球特殊处理：先选力度（步数），再逐格选方向
 		current_state = TurnState.MARBLE_SELECTED
-		var max_steps = selected_marble.max_steps if "max_steps" in selected_marble else 5
+		var max_steps = selected_marble.max_steps if "max_steps" in selected_marble else 4
 		print("红球：请选择力度（按 1~%d 键确定步数）" % max_steps)
 	else:
 		current_state = TurnState.MARBLE_SELECTED
@@ -530,10 +535,17 @@ func red_append_direction(direction: int):
 	
 	# 执行一步移动
 	_ensure_move_tween()
+	var before_hex: Vector2 = selected_marble.get_current_hex()
 	var success = _red_execute_single_step(direction)
 	
 	if not success:
 		# 移动失败（死亡），结束回合
+		_red_finish_turn()
+		return
+	var after_hex: Vector2 = selected_marble.get_current_hex()
+	# 红球撞到弹珠后速度已完整传给目标，红球自身停下；本回合也不能再继续
+	# 选后续方向，否则会把同一份移动能量重复赋予红球和目标。
+	if after_hex == before_hex:
 		_red_finish_turn()
 		return
 	
@@ -949,6 +961,108 @@ func _on_victory(winner: int):
 	print("游戏结束，%s 获胜！" % winner_name)
 	if ui:
 		ui.show_victory(winner_name)
+
+func restart_game() -> void:
+	if is_inside_tree():
+		get_tree().reload_current_scene()
+
+func can_rewind() -> bool:
+	if tutorial_mode or setup_phase_active or _rewind_history.size() < 2:
+		return false
+	if current_state != TurnState.IDLE or is_ai_turn() or _ai_pending:
+		return false
+	if hex_grid and hex_grid.ai_move_tween and hex_grid.ai_move_tween.is_running():
+		return false
+	return true
+
+# 记录每个玩家决策点的完整棋盘。PVP 中每回合都有记录；人机对战中只记录
+# 玩家回合，所以一次悔棋会同时撤销玩家上一步和 AI 随后的回应。
+func _record_rewind_checkpoint() -> void:
+	var marble_states: Array = []
+	for marble in all_marbles:
+		if is_instance_valid(marble) and marble.is_alive:
+			marble_states.append(marble.capture_runtime_state())
+	var snapshot := {
+		"turn_number": turn_number,
+		"current_team": int(current_team),
+		"shrink_level": hex_grid.shrink_level,
+		"dead_zone_cells": hex_grid.dead_zone_cells.duplicate(true),
+		"marbles": marble_states,
+	}
+	_rewind_history.append(snapshot)
+	if _rewind_history.size() > MAX_REWIND_CHECKPOINTS:
+		_rewind_history.pop_front()
+
+func rewind_one_move() -> bool:
+	if not can_rewind():
+		return false
+	# 当前最后一项是正在进行的决策点；弹掉它后恢复到上一次玩家决策。
+	_rewind_history.pop_back()
+	var snapshot: Dictionary = _rewind_history.back()
+	_restore_rewind_snapshot(snapshot)
+	print("悔棋：恢复到第 %d 回合，%s方行动" % [turn_number, "红" if current_team == MarbleConst.Camp.RED else "蓝"])
+	return true
+
+func _restore_rewind_snapshot(snapshot: Dictionary) -> void:
+	if _postpone_finish_pending and _postpone_finish_timer:
+		_postpone_finish_timer.stop()
+	_postpone_finish_pending = false
+	_ai_pending = false
+	_logging_active = false
+	_collision_log.clear()
+	_death_log.clear()
+	_moving_batch_reset()
+
+	# 清理当前棋子、随从及移动中的对象。先清空数组，tree_exited 回调不会误删新棋子。
+	var old_marbles: Array[Marble2D] = all_marbles.duplicate()
+	all_marbles.clear()
+	for marble in old_marbles:
+		if is_instance_valid(marble):
+			marble.free()
+	for node in hex_grid.marbles.values():
+		if is_instance_valid(node):
+			node.free()
+	hex_grid.marbles.clear()
+	hex_grid.clear_highlights()
+	hex_grid.clear_dir_highlights()
+	hex_grid.ai_move_tween = null
+
+	turn_number = int(snapshot.get("turn_number", 1))
+	current_team = int(snapshot.get("current_team", int(MarbleConst.Camp.RED))) as MarbleConst.Camp
+	hex_grid.shrink_level = int(snapshot.get("shrink_level", 0))
+	hex_grid.dead_zone_cells = snapshot.get("dead_zone_cells", []).duplicate(true)
+	hex_grid.queue_redraw()
+
+	current_state = TurnState.IDLE
+	selected_marble = null
+	selected_direction = -1
+	selected_power = 0
+	red_step_directions = []
+	red_total_steps = 0
+	red_current_step_index = 0
+	red_moved_steps = 0
+	black_target_marble = null
+	black_approx_direction = -1
+	_pending_yellow_gain = false
+	_yellow_gain_camp = -1
+
+	for state in snapshot.get("marbles", []):
+		var marble := BoardInitializer.create_marble_from_snapshot(state, hex_grid)
+		all_marbles.append(marble)
+		var callback := _on_marble_freed.bind(marble)
+		if not marble.tree_exited.is_connected(callback):
+			marble.tree_exited.connect(callback)
+	_adjust_marble_visuals()
+	_connect_marble_signals()
+	if ui:
+		ui.hide_victory()
+		ui.hide_setup_phase()
+		ui.update_turn_display(self)
+	state_changed.emit(current_state)
+
+func _moving_batch_reset() -> void:
+	if hex_grid:
+		hex_grid.cancel_move_batch()
 
 # ── 缩圈机制 ──
 # 检查是否需要缩圈（回合 >= 20 且每 6 回合触发一次）

@@ -9,6 +9,9 @@ extends CanvasLayer
 @onready var setup_message_label: Label = $"UIContainer/SetupContainer/SetupMessageLabel"
 @onready var formation_label: Label = $"UIContainer/SetupContainer/FormationLabel"
 @onready var formation_timer: Timer = $"FormationTimer"
+@onready var rewind_button: Button = $"UIContainer/RewindButton"
+@onready var victory_actions: CenterContainer = $"VictoryActions"
+@onready var replay_button: Button = $"VictoryActions/ReplayButton"
 
 var color_buttons: Array[Button] = []
 var setup_active = false
@@ -21,6 +24,10 @@ func _ready():
 		if btn is Button:
 			btn.pressed.connect(_on_color_button_pressed.bind(i))
 			color_buttons.append(btn)
+	rewind_button.pressed.connect(_on_rewind_pressed)
+	replay_button.pressed.connect(_on_replay_pressed)
+	rewind_button.visible = false
+	victory_actions.visible = false
 
 	# 连接 GameManager 信号
 	call_deferred("_connect_gm")
@@ -31,6 +38,7 @@ func _connect_gm():
 		if not gm.is_connected("state_changed", _on_state_changed):
 			gm.connect("state_changed", _on_state_changed)
 		update_turn_display(gm)
+		_update_action_buttons(gm)
 		# 不手动调用 _on_state_changed，避免覆盖教程消息
 		# 教程消息由 _show_tutorial_step_msg() 设置
 		# 正常游戏由 start_turn() → state_changed 信号触发
@@ -42,8 +50,20 @@ func _on_color_button_pressed(color_index: int):
 	if gm:
 		gm.setup_select_color(color_index)
 
+func _on_rewind_pressed() -> void:
+	var gm = _find_game_manager()
+	if gm and gm.rewind_one_move():
+		update_message("已悔棋，请重新选择本回合操作")
+
+func _on_replay_pressed() -> void:
+	var gm = _find_game_manager()
+	if gm:
+		gm.restart_game()
+
 func show_setup_phase(team: int, remaining: int, is_ai: bool = false):
 	setup_active = true
+	victory_actions.visible = false
+	rewind_button.visible = false
 	setup_container.visible = true
 	var team_name = "红方" if team == MarbleConst.Camp.RED else "蓝方"
 	var team_color = Color.RED if team == MarbleConst.Camp.RED else Color(0.35, 0.55, 1.0)
@@ -71,6 +91,8 @@ func hide_setup_phase():
 	turn_label.visible = true
 	team_label.visible = true
 	message_label.visible = true
+	var gm = _find_game_manager()
+	_update_action_buttons(gm)
 
 func update_setup_message(text: String):
 	if setup_message_label:
@@ -127,6 +149,26 @@ func show_victory(team_name: String):
 	if message_label:
 		message_label.text = "%s 获胜！" % team_name
 		message_label.add_theme_color_override("font_color", Color(1, 0.8, 0))
+	rewind_button.visible = false
+	victory_actions.visible = true
+
+func hide_victory() -> void:
+	victory_actions.visible = false
+	message_label.add_theme_color_override("font_color", Color(1, 1, 0.8, 1))
+	var gm = _find_game_manager()
+	_update_action_buttons(gm)
+
+func _update_action_buttons(gm) -> void:
+	if not rewind_button:
+		return
+	if not gm:
+		rewind_button.visible = false
+		return
+	var during_game = not gm.setup_phase_active and not gm.tutorial_mode and gm.current_state != GameManager.TurnState.VICTORY
+	rewind_button.visible = during_game
+	rewind_button.disabled = not gm.can_rewind()
+	if gm.current_state != GameManager.TurnState.VICTORY:
+		victory_actions.visible = false
 
 func _on_state_changed(new_state):
 	if not message_label:
@@ -135,8 +177,9 @@ func _on_state_changed(new_state):
 	if not gm:
 		return
 	update_turn_display(gm)
+	_update_action_buttons(gm)
 	if new_state == GameManager.TurnState.MARBLE_SELECTED and gm.selected_marble and gm.selected_marble.color == MarbleConst.MarbleColor.RED:
-		var max_steps = gm.selected_marble.max_steps if "max_steps" in gm.selected_marble else 5
+		var max_steps = gm.selected_marble.max_steps if "max_steps" in gm.selected_marble else 4
 		message_label.text = "红球：请选择力度 (按 1~%d 键)" % max_steps
 		return
 	match new_state:

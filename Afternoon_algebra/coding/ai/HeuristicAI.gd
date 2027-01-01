@@ -798,8 +798,8 @@ func _decide_red_power_heuristic(gm: GameManager) -> Dictionary:
 	var pos = marble.hex_coord
 	var enemy_camp = opponent(gm.current_team)
 
-	# 红球：尊重实际 max_steps（默认5，可被黄球增益提升），暴力枚举步数1~max_steps
-	var max_steps = int(marble.get("max_steps")) if "max_steps" in marble else 5
+	# 红球：尊重实际 max_steps（默认4，可被黄球增益提升），暴力枚举步数1~max_steps
+	var max_steps = int(marble.get("max_steps")) if "max_steps" in marble else 4
 	var best_power = min(3, max_steps)
 	var best_score = -9999.0
 
@@ -816,8 +816,8 @@ func _simulate_red_path(gm: GameManager, marble: Marble2D, start_pos: Vector2, s
 	var total_score = 0.0
 	var current = start_pos
 
-	# 尊重红球实际 max_steps（默认5，可被黄球增益提升）
-	var max_steps = int(marble.get("max_steps")) if "max_steps" in marble else 5
+	# 尊重红球实际 max_steps（默认4，可被黄球增益提升）
+	var max_steps = int(marble.get("max_steps")) if "max_steps" in marble else 4
 	var effective_steps = min(steps, max_steps)
 
 	for step in range(effective_steps):

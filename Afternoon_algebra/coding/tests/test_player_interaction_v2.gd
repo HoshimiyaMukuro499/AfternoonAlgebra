@@ -528,11 +528,12 @@ func test_red_select_power_from_rdir_rejected() -> void:
 # 第12组：红球碰撞后取消
 # ================================================================
 
-func test_red_cancel_after_collision_restores_grid() -> void:
-	# 红球碰撞后取消，应回到起始位置
+func test_red_collision_ends_turn_after_transferring_remaining_steps() -> void:
+	# 红球碰撞后速度已传给目标，红球停下且本回合立即结束。
 	var rm := _mk(Vector2i(0, 0), RED_CAMP, MarbleConst.MarbleColor.RED)
 	var _enemy := _mk(Vector2i(2, 0), BLUE_CAMP, MarbleConst.MarbleColor.WHITE)
 	_mk(Vector2i(10, 0), BLUE_CAMP, MarbleConst.MarbleColor.WHITE)
+	gm.all_marbles = marbles
 	gm.current_team = RED_CAMP
 	gm.current_state = S_IDLE as GameManager.TurnState
 
@@ -543,13 +544,12 @@ func test_red_cancel_after_collision_restores_grid() -> void:
 	_finish_move_animation()
 	gm.red_append_direction(RIGHT)
 	_finish_move_animation()
-	# 此时红球应停在(1,0)（碰撞逻辑）
-
-	gm.cancel_selection()
-
-	assert_eq(gm.current_state, S_IDLE as GameManager.TurnState, "→ IDLE")
-	assert_eq(rm.hex_coord, Vector2(0, 0), "红球回(0,0)")
-	assert_eq(grid.get_marble_at(0, 0), rm, "棋盘上红球在(0,0)")
+	# 此时红球应停在(1,0)，剩余步数交给目标，不能再取消或继续选方向。
+	assert_eq(rm.hex_coord, Vector2(1, 0), "红球停在碰撞前位置")
+	assert_eq(gm.current_team, BLUE_CAMP, "碰撞后立即交给对方回合")
+	assert_eq(gm.current_state, S_IDLE as GameManager.TurnState, "新回合等待蓝方行动")
+	assert_eq(grid.get_marble_at(1, 0), rm, "红球仍留在碰撞前位置")
+	assert_eq(_enemy.get_current_hex(), Vector2(5, 0), "目标应继承红球剩余的3步")
 
 
 # ================================================================

@@ -104,6 +104,9 @@ var dir_highlight_lines: Array = []   # 方向连线 [[from, to, Color], ...]
 # 仅显示 AI 实战动作时共享，按触发顺序播放移动和碰撞。
 var ai_move_tween: Tween
 var _ai_focus: Array[Vector2] = []
+var _move_batch_active: bool = false
+var _move_batch_events: Array[Dictionary] = []
+var _move_event_order: int = 0
 
 func preview_ai_move(origin: Vector2, direction: int, steps: int, source: Vector2 = Vector2.INF):
 	clear_dir_highlights()
@@ -113,12 +116,110 @@ func preview_ai_move(origin: Vector2, direction: int, steps: int, source: Vector
 	if direction >= 0:
 		highlight_path(origin, direction, steps, Color(1.0, 0.66, 0.16, 0.85))
 
+# 蓝球的主球与随从是同一波主动移动。逻辑仍在同步阶段完成，表现层先缓存
+# 事件，最后按优先级稳定排序：0 主动移动，1 碰撞目标，2 清理。
+func begin_move_batch() -> void:
+	_move_batch_active = true
+	_move_batch_events.clear()
+	_move_event_order = 0
+
+func end_move_batch() -> void:
+	if not _move_batch_active:
+		return
+	_move_batch_active = false
+	var ordered: Array[Dictionary] = []
+	for priority in range(3):
+		for event in _move_batch_events:
+			if int(event.get("priority", 0)) == priority:
+				ordered.append(event)
+	_move_batch_events.clear()
+	for event in ordered:
+		_append_move_event(event)
+
+func cancel_move_batch() -> void:
+	_move_batch_active = false
+	_move_batch_events.clear()
+	_move_event_order = 0
+
+func queue_move_step(node: Node2D, visual_start: Vector2, prev_hex: Vector2, new_hex: Vector2, priority: int = 0) -> void:
+	_enqueue_move_event({
+		"kind": "marble_step",
+		"node": node,
+		"visual_start": visual_start,
+		"prev_hex": prev_hex,
+		"new_hex": new_hex,
+		"priority": priority,
+	})
+
+func queue_node_slide(node: Node2D, from_position: Vector2, to_position: Vector2, duration: float = 0.15, priority: int = 0) -> void:
+	_enqueue_move_event({
+		"kind": "node_slide",
+		"node": node,
+		"from_position": from_position,
+		"to_position": to_position,
+		"duration": duration,
+		"priority": priority,
+	})
+
+func queue_move_callback(callback: Callable, priority: int = 2) -> void:
+	if callback.is_null():
+		return
+	if _move_batch_active:
+		_enqueue_move_event({"kind": "callback", "callback": callback, "priority": priority})
+	elif ai_move_tween and ai_move_tween.is_running():
+		ai_move_tween.tween_callback(callback)
+	elif callback.is_valid():
+		callback.call()
+
+func _enqueue_move_event(event: Dictionary) -> void:
+	event["order"] = _move_event_order
+	_move_event_order += 1
+	if _move_batch_active:
+		_move_batch_events.append(event)
+	else:
+		_append_move_event(event)
+
+func _append_move_event(event: Dictionary) -> void:
+	if not ai_move_tween:
+		return
+	match event.get("kind"):
+		"marble_step":
+			var node = event.get("node")
+			if not is_instance_valid(node):
+				return
+			var prev_hex: Vector2 = event.get("prev_hex")
+			var new_hex: Vector2 = event.get("new_hex")
+			var old_world = hex_to_world(int(prev_hex.x), int(prev_hex.y))
+			var new_world = hex_to_world(int(new_hex.x), int(new_hex.y))
+			node.position = event.get("visual_start", old_world)
+			ai_move_tween.tween_callback(node._create_move_trail.bind(prev_hex, old_world, new_world))
+			ai_move_tween.tween_property(node, "position", new_world, 0.15)
+		"node_slide":
+			var node = event.get("node")
+			if not is_instance_valid(node):
+				return
+			ai_move_tween.tween_property(node, "position", event.get("to_position", node.position), float(event.get("duration", 0.15)))
+		"hint":
+			ai_move_tween.tween_callback(_play_motion_hint.bind(
+				event.get("from_world"), event.get("to_world"), event.get("color"), float(event.get("duration", 0.34))))
+		"callback":
+			ai_move_tween.tween_callback(event.get("callback"))
+
 # 在共享动画队列中的正确时刻播放一次方向提示。蓝球随从和绿球推挤共用它，
 # 使附加移动不会被误看成普通瞬移或与主动弹珠无关的位移。
-func queue_motion_hint(from_hex: Vector2, to_hex: Vector2, color: Color, duration: float = 0.34) -> void:
+func queue_motion_hint(from_hex: Vector2, to_hex: Vector2, color: Color, duration: float = 0.34, priority: int = 0) -> void:
 	var from_world = hex_to_world(int(from_hex.x), int(from_hex.y))
 	var to_world = hex_to_world(int(to_hex.x), int(to_hex.y))
-	if ai_move_tween and ai_move_tween.is_running():
+	if _move_batch_active:
+		_enqueue_move_event({
+			"kind": "hint",
+			"from_world": from_world,
+			"to_world": to_world,
+			"color": color,
+			"duration": duration,
+			"priority": priority,
+		})
+	elif ai_move_tween and ai_move_tween.is_running():
 		ai_move_tween.tween_callback(_play_motion_hint.bind(from_world, to_world, color, duration))
 	else:
 		_play_motion_hint(from_world, to_world, color, duration)

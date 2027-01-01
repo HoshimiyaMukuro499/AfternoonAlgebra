@@ -72,6 +72,11 @@ func test_select_red_marble_enters_marble_selected() -> void:
 	assert_eq(gm.current_state, GameManager.TurnState.MARBLE_SELECTED, "红球选中后应进入MARBLE_SELECTED状态")
 	assert_eq(gm.selected_marble, red_marble, "应记录选中的红球")
 
+func test_red_scene_default_step_limit_is_four() -> void:
+	var scene_red = preload("res://red_marble.tscn").instantiate()
+	assert_eq(scene_red.max_steps, 4, "红球初始上限应为4步")
+	scene_red.free()
+
 # ========== 红球选力度（步数）测试 ==========
 
 func test_red_select_power_enters_red_direction_picking() -> void:

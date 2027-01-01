@@ -4,7 +4,7 @@ extends Marble2D
 
 
 # 最大移动步数（可被黄球增益提升，初始为5）
-var max_steps: int = 5
+var max_steps: int = 4
 
 func move(_direction: int, _steps: int) -> void:
 	# 红球移动由 GameManager 通过 RedMarbleHelper 逐格控制，此方法不应被直接调用

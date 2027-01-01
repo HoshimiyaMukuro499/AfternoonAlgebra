@@ -55,7 +55,7 @@ vertical_alignment = 1
 offset_left = 14
 offset_top = 100
 offset_right = 526
-offset_bottom = 506
+offset_bottom = 420
 theme_override_fonts/font = ExtResource("2_font")
 theme_override_font_sizes/font_size = 24
 theme_override_colors/font_color = Color(1, 1, 0.8, 1)
@@ -63,6 +63,15 @@ autowrap_mode = 3
 horizontal_alignment = 0
 vertical_alignment = 0
 clip_text = false
+
+[node name="RewindButton" type="Button" parent="UIContainer"]
+offset_left = 14
+offset_top = 430
+offset_right = 526
+offset_bottom = 488
+theme_override_fonts/font = ExtResource("2_font")
+theme_override_font_sizes/font_size = 24
+text = "悔棋 (Rewind)"
 
 [node name="SetupContainer" type="Control" parent="UIContainer"]
 visible = false
@@ -152,3 +161,18 @@ vertical_alignment = 1
 
 [node name="FormationTimer" type="Timer" parent="."]
 one_shot = true
+
+[node name="VictoryActions" type="CenterContainer" parent="."]
+visible = false
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+
+[node name="ReplayButton" type="Button" parent="VictoryActions"]
+custom_minimum_size = Vector2(320, 80)
+layout_mode = 2
+theme_override_fonts/font = ExtResource("2_font")
+theme_override_font_sizes/font_size = 36
+text = "再来一局"

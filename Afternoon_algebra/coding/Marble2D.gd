@@ -42,6 +42,8 @@ var _boost_label: Label = null
 # 待定碰撞步数覆盖：当 > 0 时，碰撞使用此值而非局部 remaining
 # 用于 execute_move() 中红球逐格移动时，传递正确的剩余步数
 var _pending_collision_steps: int = 0
+# 悔棋恢复棋盘时关闭入场动画，避免已结算棋子再次弹入。
+var skip_placement_effect: bool = false
 
 
 func _ready() -> void:
@@ -72,11 +74,46 @@ func _ready() -> void:
 		push_error("Marble2D: 找不到 HexGrid2D 棋盘节点")
 	
 	# 延迟一帧播放放置入场效果（确保父节点已添加完毕，且后续视觉调整已生效）
-	call_deferred("_create_placement_effect")
+	if not skip_placement_effect:
+		call_deferred("_create_placement_effect")
 
 # 添加一个外部方法设置位置同时同步缓存
 func update_hex_coord(new_coord: Vector2) -> void:
 	hex_coord = new_coord
+
+# 保存悔棋所需的运行时状态。棋盘坐标、阵营和颜色之外还要保留白球变色后
+# 继承的特性、黄球增益层数，以及各颜色可被增益修改的数值。
+func capture_runtime_state() -> Dictionary:
+	var state := {
+		"scene_path": scene_file_path,
+		"color": int(color),
+		"camp": int(camp),
+		"hex": hex_coord,
+		"is_alive": is_alive,
+		"label_index": label_index,
+		"boost_count": boost_count,
+	}
+	for property_name in ["has_changed", "follower_safe", "push_range", "max_steps", "enhanced"]:
+		if property_name in self:
+			state[property_name] = get(property_name)
+	return state
+
+func restore_runtime_state(state: Dictionary) -> void:
+	color = int(state.get("color", int(color))) as MarbleConst.MarbleColor
+	camp = int(state.get("camp", int(camp))) as MarbleConst.Camp
+	is_alive = bool(state.get("is_alive", true))
+	label_index = int(state.get("label_index", 0))
+	boost_count = int(state.get("boost_count", 0))
+	for property_name in ["has_changed", "follower_safe", "push_range", "max_steps", "enhanced"]:
+		if property_name in self and state.has(property_name):
+			set(property_name, state[property_name])
+	# 白球变色后需要同步策略和贴图；其他子类没有这些方法。
+	if has_method("_sync_strategy_with_color"):
+		call("_sync_strategy_with_color")
+	if has_method("_update_appearance"):
+		call("_update_appearance", color)
+	if boost_count > 0:
+		_update_boost_label()
 
 # 高亮选中弹珠
 func highlight() -> void:
@@ -125,14 +162,14 @@ func move(direction: int, steps: int) -> void:
 func continue_move(steps: int, direction: int) -> void:
 	if not is_alive or steps <= 0:
 		return
-	_move_step_by_step(direction, steps)
+	_move_step_by_step(direction, steps, 1)
 
 
 # ---------- 核心逐格移动逻辑（私有） ----------
 # 返回值：是否成功完成全部步数（未中途死亡）
 var _recursion_depth: int = 0
 
-func _move_step_by_step(direction: int, steps: int) -> bool:
+func _move_step_by_step(direction: int, steps: int, visual_priority: int = 0) -> bool:
 	# 防止无限递归
 	if _recursion_depth > 10:
 		push_error("递归深度超过限制，强制停止移动")
@@ -191,7 +228,7 @@ func _move_step_by_step(direction: int, steps: int) -> bool:
 			if not is_inside_tree():
 				position = new_world
 			elif hex_grid.ai_move_tween and hex_grid.ai_move_tween.is_running():
-				_queue_ai_step_animation(visual_start, prev_hex, current)
+				_queue_ai_step_animation(visual_start, prev_hex, current, visual_priority)
 			else:
 				if _slide_tween and _slide_tween.is_running():
 					_slide_tween.kill()
@@ -208,14 +245,11 @@ func _move_step_by_step(direction: int, steps: int) -> bool:
 
 # 把一格逻辑移动排进 AI 的共享动画队列。普通 _move_step_by_step 和直接操作
 # hex_grid 的特殊移动（例如白球变绿后的推挤）都通过这里保持相同表现。
-func _queue_ai_step_animation(visual_start: Vector2, prev_hex: Vector2, new_hex: Vector2) -> void:
+func _queue_ai_step_animation(visual_start: Vector2, prev_hex: Vector2, new_hex: Vector2, visual_priority: int = 0) -> void:
 	if not hex_grid or not hex_grid.ai_move_tween or not hex_grid.ai_move_tween.is_running():
 		return
-	var old_world = hex_grid.hex_to_world(int(prev_hex.x), int(prev_hex.y))
-	var new_world = hex_grid.hex_to_world(int(new_hex.x), int(new_hex.y))
 	position = visual_start
-	hex_grid.ai_move_tween.tween_callback(_create_move_trail.bind(prev_hex, old_world, new_world))
-	hex_grid.ai_move_tween.tween_property(self, "position", new_world, 0.15)
+	hex_grid.queue_move_step(self, visual_start, prev_hex, new_hex, visual_priority)
 
 
 # ---------- 碰撞视觉特效 ----------

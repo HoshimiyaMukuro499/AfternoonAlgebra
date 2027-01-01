@@ -26,6 +26,9 @@ func _place(q: int, camp: int, color: int) -> Marble2D:
 	grid.place_marble(marble, q, 0)
 	return marble
 
+func _record_move_event(events: Array, label: String) -> void:
+	events.append(label)
+
 func test_ai_preview_stops_at_first_contact_and_clears() -> void:
 	_place(2, MarbleConst.Camp.BLUE, MarbleConst.MarbleColor.GREEN)
 	grid.preview_ai_move(Vector2.ZERO, RIGHT, 5)
@@ -150,3 +153,57 @@ func test_ai_green_push_queues_a_visible_direction_hint() -> void:
 
 	grid.ai_move_tween.custom_step(0.01)
 	assert_not_null(grid.get_node_or_null("AI_MotionHint"), "推挤开始时应有方向提示")
+
+func test_move_batch_orders_active_moves_before_reactions_and_cleanup() -> void:
+	add_child(grid)
+	grid.ai_move_tween = grid.create_tween()
+	var events: Array[String] = []
+	grid.begin_move_batch()
+	grid.queue_move_callback(_record_move_event.bind(events, "reaction-main"), 1)
+	grid.queue_move_callback(_record_move_event.bind(events, "cleanup-followers"), 2)
+	grid.queue_move_callback(_record_move_event.bind(events, "active-main"), 0)
+	grid.queue_move_callback(_record_move_event.bind(events, "active-follower"), 0)
+	grid.queue_move_callback(_record_move_event.bind(events, "reaction-follower"), 1)
+	grid.end_move_batch()
+	grid.ai_move_tween.custom_step(0.01)
+	assert_eq(events, [
+		"active-main",
+		"active-follower",
+		"reaction-main",
+		"reaction-follower",
+		"cleanup-followers",
+	], "蓝球应先表现主球与随从，再表现碰撞结果，最后清理随从")
+
+func test_blue_collision_waits_until_main_and_followers_reach_their_targets() -> void:
+	add_child(grid)
+	var blue = preload("res://blue_marble.tscn").instantiate() as Marble2D
+	blue.skip_placement_effect = true
+	blue.camp = MarbleConst.Camp.RED
+	blue.color = MarbleConst.MarbleColor.BLUE
+	blue.hex_grid = grid
+	grid.add_child(blue)
+	grid.place_marble(blue, -2, 0)
+	var target := _place(0, MarbleConst.Camp.BLUE, MarbleConst.MarbleColor.WHITE)
+	blue.followers = BlueMarbleHelper.spawn_followers(blue, RIGHT)
+	var follower0: Node2D = blue.followers[0]
+	var follower1: Node2D = blue.followers[1]
+	var follower0_target := grid.hex_to_world(1, 1)
+	var follower1_target := grid.hex_to_world(2, -1)
+	var target_start := target.position
+
+	gm._ensure_move_tween()
+	blue.move(RIGHT, 3)
+	assert_eq(blue.get_current_hex(), Vector2(-1, 0), "主球碰撞后停在目标前")
+	assert_eq(target.get_current_hex(), Vector2(1, 0), "碰撞结果应立即完成逻辑结算")
+	assert_eq(follower0.position, grid.hex_to_world(-2, 1))
+	assert_eq(target.position, target_start)
+
+	var target_started := false
+	for _i in range(24):
+		grid.ai_move_tween.custom_step(0.16)
+		if target.position != target_start:
+			target_started = true
+			assert_eq(follower0.position, follower0_target, "主目标开始移动时随从0应已到位")
+			assert_eq(follower1.position, follower1_target, "主目标开始移动时随从1应已到位")
+			break
+	assert_true(target_started, "主动移动结束后应开始播放被撞弹珠")

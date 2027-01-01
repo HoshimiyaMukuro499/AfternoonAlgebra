@@ -118,6 +118,10 @@ func _try_select_power(_pos: Vector2):
 	pass
 
 func _input(event):
+	if event is InputEventKey and event.pressed and not event.echo \
+			and event.ctrl_pressed and event.keycode == KEY_Z and game_manager.can_rewind():
+		game_manager.rewind_one_move()
+		return
 	if game_manager.is_ai_turn():
 		return
 	# 非红球：在DIRECTION_SELECTED状态下按1~5选力度
