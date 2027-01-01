@@ -31,13 +31,13 @@ func before_each() -> void:
 func after_each() -> void:
 	for m in gm.all_marbles:
 		if is_instance_valid(m):
-			m.queue_free()
+			m.free()
 	gm.all_marbles.clear()
 	if grid:
-		grid.queue_free()
+		grid.free()
 		grid = null
 	if gm:
-		gm.queue_free()
+		gm.free()
 		gm = null
 	ai = null
 

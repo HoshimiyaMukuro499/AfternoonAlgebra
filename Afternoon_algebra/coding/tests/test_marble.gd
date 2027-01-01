@@ -18,15 +18,15 @@ func before_each() -> void:
 
 func after_each() -> void:
 	if marble and is_instance_valid(marble):
-		marble.queue_free()
+		marble.free()
 		marble = null
 	if grid:
 		for hex in grid.marbles.keys():
 			var m = grid.marbles[hex]
 			if is_instance_valid(m) and m != marble:
-				m.queue_free()
+				m.free()
 		grid.marbles.clear()
-		grid.queue_free()
+		grid.free()
 		grid = null
 
 # ---------- 邻居方向测试 ----------
@@ -121,8 +121,8 @@ func test_collision_moves_target() -> void:
 	# 弹性碰撞：m1 在 (0,0) 发现 m2，m1 不动，m2 获得剩余2步移动到 (3,0)
 	assert_eq(m2.hex_coord, Vector2(3, 0), "被撞者应移动到(3,0)")
 	
-	m1.queue_free()
-	m2.queue_free()
+	m1.free()
+	m2.free()
 
 func test_collision_chain() -> void:
 	var m1 = Marble2D.new()
@@ -144,7 +144,7 @@ func test_collision_chain() -> void:
 	assert_eq(m3.hex_coord, Vector2(5, 0), "末端应到达(5,0)")
 	
 	for m in [m1, m2, m3]:
-		m.queue_free()
+		m.free()
 
 # ---------- 碰撞后的棋盘状态测试 ----------
 
@@ -166,8 +166,8 @@ func test_collision_updates_grid_state() -> void:
 	assert_eq(grid.get_marble_at(3, 0), m2, "被撞者应到达(3,0)")
 	assert_eq(grid.marbles.size(), 2, "棋盘上应有2个棋子")
 	
-	m1.queue_free()
-	m2.queue_free()
+	m1.free()
+	m2.free()
 
 func test_collision_chain_grid_state() -> void:
 	var m1 = Marble2D.new()
@@ -192,7 +192,7 @@ func test_collision_chain_grid_state() -> void:
 	assert_eq(grid.marbles.size(), 3, "棋盘上应有3个棋子")
 	
 	for m in [m1, m2, m3]:
-		m.queue_free()
+		m.free()
 
 # ---------- 高亮测试 ----------
 
@@ -224,7 +224,7 @@ func test_die_updates_board_size() -> void:
 	assert_eq(grid.marbles.size(), 1, "一个棋子死亡后字典大小应为1")
 	assert_eq(grid.get_marble_at(1, 0), m2, "剩余棋子应不受影响")
 	
-	m2.queue_free()
+	m2.free()
 
 func test_marble_out_of_bounds_die_removes_from_grid() -> void:
 	var r = MarbleConst.GRID_RADIUS

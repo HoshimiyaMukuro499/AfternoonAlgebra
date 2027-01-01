@@ -17,7 +17,11 @@ func _ready():
 
 func _unhandled_input(event):
 	# 选珠阶段由 GameManager 处理点击
-	if game_manager.setup_phase_active:
+	if game_manager.setup_phase_active or game_manager.is_ai_turn():
+		return
+	if event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_ESCAPE:
+		if game_manager.cancel_selection():
+			get_viewport().set_input_as_handled()
 		return
 	if event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT and event.pressed:
 		# 将全局鼠标坐标转换为 HexGrid2D 的局部坐标
@@ -118,6 +122,12 @@ func _try_select_power(_pos: Vector2):
 	pass
 
 func _input(event):
+	if event is InputEventKey and event.pressed and not event.echo \
+			and event.ctrl_pressed and event.keycode == KEY_Z and game_manager.can_rewind():
+		game_manager.rewind_one_move()
+		return
+	if game_manager.is_ai_turn():
+		return
 	# 非红球：在DIRECTION_SELECTED状态下按1~5选力度
 	if game_manager.current_state == GameManager.TurnState.DIRECTION_SELECTED:
 		if event is InputEventKey and event.pressed:

@@ -14,12 +14,17 @@ const DIRECTION_NAMES = ["东", "东南", "西南", "西", "西北", "东北"]
 var hex_grid: HexGrid2D
 var all_marbles: Array[Marble2D] = []
 var ui: CanvasLayer
+# 场景运行时保持开启；纯 UI/状态测试可关闭，避免自动开始布阵。
+@export var initialize_game_on_ready: bool = true
 
 # AI 相关变量
 var ai_enabled: bool = false
 var ai_teams: Array[int] = []  # AI 控制的阵营列表
 var ai_strategies: Dictionary = {}  # camp -> AI策略实例
 var _ai_pending: bool = false  # 防止重复触发 AI
+const AI_PREVIEW_SECONDS := 0.65
+const AI_RED_STEP_SECONDS := 0.32
+const AI_MOVE_LOG_HOLD_SECONDS := 2.0
 
 # 教程模式变量
 var tutorial_mode: bool = false        # 是否处于教程模式
@@ -89,6 +94,8 @@ var _is_black_move: bool = false
 # 在显示移动播报后延迟执行回合后续逻辑
 var _postpone_finish_timer: Timer
 var _postpone_finish_pending: bool = false
+const MAX_REWIND_CHECKPOINTS := 20
+var _rewind_history: Array[Dictionary] = []
 
 # 随机阵型名称列表
 const FORMATION_NAMES = [
@@ -152,12 +159,21 @@ func _input(event):
 	if not tutorial_mode:
 		return
 	if event is InputEventKey and event.pressed and event.keycode == KEY_ESCAPE:
+		# 教程中若已选中弹珠，第一次 Esc 只取消当前选择；再次 Esc 才退出教程。
+		if can_cancel_selection():
+			cancel_selection()
+			var tutorial_vp = get_viewport() if is_inside_tree() else null
+			if tutorial_vp:
+				tutorial_vp.set_input_as_handled()
+			return
 		exit_tutorial_mode()
-		var vp = get_viewport()
+		var vp = get_viewport() if is_inside_tree() else null
 		if vp:
 			vp.set_input_as_handled()
 
 func _ready():
+	if not initialize_game_on_ready:
+		return
 	hex_grid = $HexGrid2D
 	
 	# 将棋盘居中
@@ -182,6 +198,7 @@ func _ready():
 
 func start_setup_phase():
 	setup_phase_active = true
+	_rewind_history.clear()
 	hex_grid.clear_dead_zones()
 	setup_state = SetupState.COLOR_SELECT
 	setup_selected_color = -1
@@ -386,6 +403,11 @@ func _adjust_marble_visuals():
 
 
 func start_turn():
+	# 布阵收尾可能还留着上一动作的播报计时器，不能让它跳过新回合。
+	if _postpone_finish_pending:
+		_postpone_finish_timer.stop()
+		_postpone_finish_pending = false
+
 	# 连接弹珠信号，以便收集碰撞与死亡信息
 	_connect_marble_signals()
 
@@ -404,6 +426,8 @@ func start_turn():
 	black_target_marble = null
 	black_approx_direction = -1
 	turn_number += 1
+	if not tutorial_mode and not is_ai_turn():
+		_record_rewind_checkpoint()
 	var turn_text = "第 %d 回合，%s 方行动" % [turn_number, "红" if current_team == MarbleConst.Camp.RED else "蓝"]
 	print(turn_text)
 	if ui:
@@ -433,7 +457,7 @@ func select_marble(marble):
 	elif marble.color == MarbleConst.MarbleColor.RED:
 		# 红球特殊处理：先选力度（步数），再逐格选方向
 		current_state = TurnState.MARBLE_SELECTED
-		var max_steps = selected_marble.max_steps if "max_steps" in selected_marble else 5
+		var max_steps = selected_marble.max_steps if "max_steps" in selected_marble else 4
 		print("红球：请选择力度（按 1~%d 键确定步数）" % max_steps)
 	else:
 		current_state = TurnState.MARBLE_SELECTED
@@ -509,15 +533,26 @@ func red_select_power(power: int):
 func red_append_direction(direction: int):
 	if current_state != TurnState.RED_DIRECTION_PICKING or current_state == TurnState.VICTORY: return
 	if selected_marble == null: return
+	# 人类红球必须看完当前一格后再选下一方向；AI 路径本来就会逐格等待。
+	if not is_ai_turn() and hex_grid.ai_move_tween and hex_grid.ai_move_tween.is_running():
+		return
 	
 	red_step_directions.append(direction)
 	red_current_step_index += 1
 	
 	# 执行一步移动
+	_ensure_move_tween()
+	var before_hex: Vector2 = selected_marble.get_current_hex()
 	var success = _red_execute_single_step(direction)
 	
 	if not success:
 		# 移动失败（死亡），结束回合
+		_red_finish_turn()
+		return
+	var after_hex: Vector2 = selected_marble.get_current_hex()
+	# 红球撞到弹珠后速度已完整传给目标，红球自身停下；本回合也不能再继续
+	# 选后续方向，否则会把同一份移动能量重复赋予红球和目标。
+	if after_hex == before_hex:
 		_red_finish_turn()
 		return
 	
@@ -586,6 +621,7 @@ func _execute_black_move():
 		_last_move_team = current_team
 		_last_move_color = black_marble.color
 		_is_black_move = true
+		_ensure_move_tween()
 		
 		# 使用 BlackMarbleHelper 执行强制移动
 		if black_marble.has_method("force_enemy_move"):
@@ -635,9 +671,12 @@ func _red_finish_turn():
 		selected_marble.on_after_move(last_dir, red_total_steps, selected_marble.is_alive)
 		selected_marble.unhighlight()
 	
-	# 在不处于场景树中的测试环境里，同步执行后续逻辑
-	if is_inside_tree():
-		await get_tree().create_timer(0.5).timeout
+	# 等本步滑动真正结束。AI 的共享动画由 _finish_turn 等待；这里只等待
+	# 玩家侧单独创建的 _slide_tween，避免固定等待 0.5 秒拖慢红球。
+	if is_inside_tree() and selected_marble and is_instance_valid(selected_marble):
+		var slide_tween = selected_marble._slide_tween
+		if slide_tween and slide_tween.is_running():
+			await slide_tween.finished
 	
 	_finish_turn()
 
@@ -665,6 +704,7 @@ func execute_move():
 	
 	current_state = TurnState.EXECUTING
 	state_changed.emit(current_state)
+	_ensure_move_tween()
 	
 	if selected_marble and selected_marble.is_alive:
 		var marble = selected_marble
@@ -699,18 +739,22 @@ func execute_move():
 
 # 提取回合结束公共逻辑，方便测试和代码复用
 func _finish_turn():
+	# 碰撞可能让多颗球依次移动，播报要等实际轨迹播完。
+	if is_inside_tree() and hex_grid and hex_grid.ai_move_tween and hex_grid.ai_move_tween.is_running():
+		await hex_grid.ai_move_tween.finished
 	# 收集移动过程中的日志，并在 UI 上显示
 	if _logging_active:
 		_finish_move_logging()
-		# 延迟 2 秒，让玩家看清移动播报后再执行后续逻辑
-		_postpone_finish_pending = true
-		if not _postpone_finish_timer:
-			_postpone_finish_timer = Timer.new()
-			_postpone_finish_timer.one_shot = true
-			_postpone_finish_timer.timeout.connect(_on_postpone_finish_timeout)
-			add_child(_postpone_finish_timer)
-		_postpone_finish_timer.start(2.0)
-		return
+		# 看清移动播报只对 AI 回合有价值。玩家行动结算后应立即交还操作权。
+		if _last_move_team in ai_teams and is_inside_tree():
+			_postpone_finish_pending = true
+			if not _postpone_finish_timer:
+				_postpone_finish_timer = Timer.new()
+				_postpone_finish_timer.one_shot = true
+				_postpone_finish_timer.timeout.connect(_on_postpone_finish_timeout)
+				add_child(_postpone_finish_timer)
+			_postpone_finish_timer.start(AI_MOVE_LOG_HOLD_SECONDS)
+			return
 	# 如果不需要延迟，直接继续后续逻辑
 	_continue_finish_turn()
 
@@ -748,15 +792,34 @@ func _continue_finish_turn():
 		current_team = MarbleConst.Camp.BLUE if current_team == MarbleConst.Camp.RED else MarbleConst.Camp.RED
 	start_turn()
 
-func cancel_selection():
-	if current_state == TurnState.IDLE or current_state == TurnState.EXECUTING or current_state == TurnState.VICTORY: 
-		hex_grid.clear_dir_highlights()
-		return
-	
-	# 黄球增益选择模式取消（不允许取消，必须选择目标）
+func can_cancel_selection() -> bool:
+	if setup_phase_active or is_ai_turn() or selected_marble == null:
+		return false
+	if hex_grid and hex_grid.ai_move_tween and hex_grid.ai_move_tween.is_running():
+		return false
+	var cancelable_states := [
+		TurnState.MARBLE_SELECTED,
+		TurnState.DIRECTION_SELECTED,
+		TurnState.RED_DIRECTION_PICKING,
+		TurnState.BLACK_MARBLE_SELECTED,
+		TurnState.BLACK_TARGET_PICKING,
+	]
+	if current_state not in cancelable_states:
+		return false
+	# 红球一旦选择过第一步就已开始移动，不能再退回；未选方向前可以取消。
+	if current_state == TurnState.RED_DIRECTION_PICKING:
+		return red_current_step_index == 0 and red_moved_steps == 0
+	return true
+
+func cancel_selection() -> bool:
 	if current_state == TurnState.YELLOW_GAIN_PICKING:
 		print("黄球增益：必须选择一个增益目标，不能取消")
-		return
+		return false
+	if not can_cancel_selection():
+		hex_grid.clear_dir_highlights()
+		return false
+
+	hex_grid.clear_dir_highlights()
 	
 	# 移动过程中取消时，清除尚未完成的日志
 	if _logging_active:
@@ -766,7 +829,7 @@ func cancel_selection():
 		_logging_active = false
 	
 	# 黑球选择模式取消
-	if current_state in [TurnState.BLACK_MARBLE_SELECTED, TurnState.BLACK_TARGET_PICKING, TurnState.BLACK_DIRECTION_PICKING]:
+	if current_state in [TurnState.BLACK_MARBLE_SELECTED, TurnState.BLACK_TARGET_PICKING]:
 		if selected_marble:
 			selected_marble.unhighlight()
 		selected_marble = null
@@ -777,7 +840,7 @@ func cancel_selection():
 		if ui:
 			ui.update_message("已取消选择，请点击己方弹珠")
 		state_changed.emit(current_state)
-		return
+		return true
 	
 	# 红球逐格选方向模式取消
 	if current_state == TurnState.RED_DIRECTION_PICKING:
@@ -809,7 +872,7 @@ func cancel_selection():
 		if ui:
 			ui.update_message("已取消选择，请点击己方弹珠")
 		state_changed.emit(current_state)
-		return  # 这里的 return 是正确的，避免执行后面的通用代码
+		return true
 	
 	# 普通球取消选择
 	if selected_marble:
@@ -831,6 +894,7 @@ func cancel_selection():
 	if ui:
 		ui.update_message("已取消选择，请点击己方弹珠")
 	state_changed.emit(current_state)
+	return true
 
 # ── 黄球增益方法 ──
 
@@ -921,6 +985,108 @@ func _on_victory(winner: int):
 	print("游戏结束，%s 获胜！" % winner_name)
 	if ui:
 		ui.show_victory(winner_name)
+
+func restart_game() -> void:
+	if is_inside_tree():
+		get_tree().reload_current_scene()
+
+func can_rewind() -> bool:
+	if tutorial_mode or setup_phase_active or _rewind_history.size() < 2:
+		return false
+	if current_state != TurnState.IDLE or is_ai_turn() or _ai_pending:
+		return false
+	if hex_grid and hex_grid.ai_move_tween and hex_grid.ai_move_tween.is_running():
+		return false
+	return true
+
+# 记录每个玩家决策点的完整棋盘。PVP 中每回合都有记录；人机对战中只记录
+# 玩家回合，所以一次悔棋会同时撤销玩家上一步和 AI 随后的回应。
+func _record_rewind_checkpoint() -> void:
+	var marble_states: Array = []
+	for marble in all_marbles:
+		if is_instance_valid(marble) and marble.is_alive:
+			marble_states.append(marble.capture_runtime_state())
+	var snapshot := {
+		"turn_number": turn_number,
+		"current_team": int(current_team),
+		"shrink_level": hex_grid.shrink_level,
+		"dead_zone_cells": hex_grid.dead_zone_cells.duplicate(true),
+		"marbles": marble_states,
+	}
+	_rewind_history.append(snapshot)
+	if _rewind_history.size() > MAX_REWIND_CHECKPOINTS:
+		_rewind_history.pop_front()
+
+func rewind_one_move() -> bool:
+	if not can_rewind():
+		return false
+	# 当前最后一项是正在进行的决策点；弹掉它后恢复到上一次玩家决策。
+	_rewind_history.pop_back()
+	var snapshot: Dictionary = _rewind_history.back()
+	_restore_rewind_snapshot(snapshot)
+	print("悔棋：恢复到第 %d 回合，%s方行动" % [turn_number, "红" if current_team == MarbleConst.Camp.RED else "蓝"])
+	return true
+
+func _restore_rewind_snapshot(snapshot: Dictionary) -> void:
+	if _postpone_finish_pending and _postpone_finish_timer:
+		_postpone_finish_timer.stop()
+	_postpone_finish_pending = false
+	_ai_pending = false
+	_logging_active = false
+	_collision_log.clear()
+	_death_log.clear()
+	_moving_batch_reset()
+
+	# 清理当前棋子、随从及移动中的对象。先清空数组，tree_exited 回调不会误删新棋子。
+	var old_marbles: Array[Marble2D] = all_marbles.duplicate()
+	all_marbles.clear()
+	for marble in old_marbles:
+		if is_instance_valid(marble):
+			marble.free()
+	for node in hex_grid.marbles.values():
+		if is_instance_valid(node):
+			node.free()
+	hex_grid.marbles.clear()
+	hex_grid.clear_highlights()
+	hex_grid.clear_dir_highlights()
+	hex_grid.ai_move_tween = null
+
+	turn_number = int(snapshot.get("turn_number", 1))
+	current_team = int(snapshot.get("current_team", int(MarbleConst.Camp.RED))) as MarbleConst.Camp
+	hex_grid.shrink_level = int(snapshot.get("shrink_level", 0))
+	hex_grid.dead_zone_cells = snapshot.get("dead_zone_cells", []).duplicate(true)
+	hex_grid.queue_redraw()
+
+	current_state = TurnState.IDLE
+	selected_marble = null
+	selected_direction = -1
+	selected_power = 0
+	red_step_directions = []
+	red_total_steps = 0
+	red_current_step_index = 0
+	red_moved_steps = 0
+	black_target_marble = null
+	black_approx_direction = -1
+	_pending_yellow_gain = false
+	_yellow_gain_camp = -1
+
+	for state in snapshot.get("marbles", []):
+		var marble := BoardInitializer.create_marble_from_snapshot(state, hex_grid)
+		all_marbles.append(marble)
+		var callback := _on_marble_freed.bind(marble)
+		if not marble.tree_exited.is_connected(callback):
+			marble.tree_exited.connect(callback)
+	_adjust_marble_visuals()
+	_connect_marble_signals()
+	if ui:
+		ui.hide_victory()
+		ui.hide_setup_phase()
+		ui.update_turn_display(self)
+	state_changed.emit(current_state)
+
+func _moving_batch_reset() -> void:
+	if hex_grid:
+		hex_grid.cancel_move_batch()
 
 # ── 缩圈机制 ──
 # 检查是否需要缩圈（回合 >= 20 且每 6 回合触发一次）
@@ -1046,11 +1212,77 @@ func _trigger_ai_turn():
 		_ai_pending = false
 		return
 	
-	# 需要用 await 来执行，因为 setup_place 分支含有 await 协程
+	var delay := _preview_ai_action(action)
+	if delay > 0.0:
+		var turn := turn_number
+		var state: int = current_state
+		await get_tree().create_timer(delay, false).timeout
+		if not is_inside_tree() or turn != turn_number or state != current_state \
+				or current_team != active_team or not is_ai_turn() or ai_strategies.get(active_team) != strategy:
+			_ai_pending = false
+			if is_inside_tree() and turn == turn_number:
+				hex_grid.clear_dir_highlights()
+			return
+		if action.action != "yellow_gain":
+			_ensure_move_tween()
+
 	await _execute_ai_action(action)
 	_ai_pending = false
 
-# 执行 AI 动作（async 函数，因为 setup_place 分支需要 await setup_place_marble）
+# 同一回合的所有主动移动、碰撞、随从和推挤共享一条串行动画队列。
+# 人类和 AI 都通过它播放，避免多步动作在一个帧内互相覆盖。
+func _ensure_move_tween() -> void:
+	# 纯逻辑单元测试没有把棋盘加入场景树，不创建无法运行的 Tween。
+	if not hex_grid or not hex_grid.is_inside_tree():
+		return
+	if hex_grid.ai_move_tween and hex_grid.ai_move_tween.is_running():
+		return
+	hex_grid.ai_move_tween = hex_grid.create_tween()
+	hex_grid.ai_move_tween.tween_callback(hex_grid.clear_dir_highlights)
+
+# 只预告已经决定的操作。碰撞、黄球的随机步数和黑球的偏转仍由原有规则结算。
+func _preview_ai_action(action: Dictionary) -> float:
+	if setup_phase_active or turn_number == 0 or tutorial_mode or not ui:
+		return 0.0
+	if not is_inside_tree() or DisplayServer.get_name() == "headless":
+		return 0.0
+
+	var focus: Marble2D
+	var source := Vector2.INF
+	var direction := selected_direction
+	var steps := 1
+	var delay := AI_PREVIEW_SECONDS
+	var message: String
+	match action.action:
+		"select_power":
+			focus = selected_marble
+			steps = action.power
+			message = "%s球向%s · 力度 %d" % [MarbleConst.COLOR_NAMES[focus.color], DIRECTION_NAMES[direction], steps]
+			if focus.color == MarbleConst.MarbleColor.YELLOW:
+				steps = 1
+		"red_direction":
+			focus = selected_marble
+			direction = action.direction
+			message = "红球第 %d/%d 步 · 向%s" % [red_moved_steps + 1, red_total_steps, DIRECTION_NAMES[direction]]
+			if red_moved_steps > 0:
+				delay = AI_RED_STEP_SECONDS
+		"select_approx_direction":
+			focus = black_target_marble
+			source = selected_marble.get_current_hex()
+			direction = action.direction
+			message = "黑球推动%s球 · 大致向%s" % [MarbleConst.COLOR_NAMES[focus.color], DIRECTION_NAMES[direction]]
+		"yellow_gain":
+			focus = action.marble
+			direction = -1
+			message = "黄球增益给%s球" % MarbleConst.COLOR_NAMES[focus.color]
+		_:
+			return 0.0
+
+	hex_grid.preview_ai_move(focus.get_current_hex(), direction, steps, source)
+	ui.update_message("AI · " + message)
+	return delay
+
+# 执行 AI 动作
 func _execute_ai_action(action: Dictionary):
 	match action.get("action"):
 		"select_marble":
@@ -1074,6 +1306,10 @@ func _execute_ai_action(action: Dictionary):
 				_trigger_ai_turn.call_deferred()
 		"red_direction":
 			red_append_direction(action.direction)
+			if hex_grid.ai_move_tween and hex_grid.ai_move_tween.is_running():
+				if current_state == TurnState.RED_DIRECTION_PICKING:
+					ui.update_message("AI · 红球移动中")
+				await hex_grid.ai_move_tween.finished
 			# red_append_direction 内部可能会调用 _red_finish_turn -> _finish_turn
 			# 如果红球还没走完，留在 RED_DIRECTION_PICKING，需要继续触发 AI
 			if ai_enabled and current_team in ai_teams and current_state == TurnState.RED_DIRECTION_PICKING:

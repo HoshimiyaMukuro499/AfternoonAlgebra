@@ -5,5 +5,7 @@
 extends "res://addons/gut/test.gd"
 
 func test_test_runner_works() -> void:
-	pass
+	var runner_script = get_script()
+	assert_not_null(runner_script, "GUT 应能加载测试运行器脚本")
+	assert_true(runner_script.can_instantiate(), "GUT 测试脚本应可实例化")
 

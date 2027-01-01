@@ -22,6 +22,7 @@ static func push_neighbors(marble: Marble2D, push_range: int) -> Array[Vector2]:
 			continue
 		
 		# 方向 dir 即为远离绿球的方向，推挤距离受 push_range 影响
+		marble.hex_grid.queue_motion_hint(current_hex, neighbor_hex, Color(0.35, 1.0, 0.42, 0.95), 0.34)
 		var success = other.continue_move(push_range, dir)
 		if success and other.is_alive:
 			result.append(other.get_current_hex())

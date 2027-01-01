@@ -42,21 +42,28 @@ func before_each() -> void:
 
 
 func after_each() -> void:
+	_finish_move_animation()
 	for m in marbles:
 		if m and is_instance_valid(m):
-			m.queue_free()
+			m.free()
 	marbles.clear()
 	if grid:
 		for hex in grid.marbles.keys():
 			var m = grid.marbles[hex]
 			if is_instance_valid(m):
-				m.queue_free()
+				m.free()
 		grid.marbles.clear()
-		grid.queue_free()
+		grid.free()
 		grid = null
 	if gm:
-		gm.queue_free()
+		gm.free()
 		gm = null
+
+func _finish_move_animation() -> void:
+	for _i in range(8):
+		if not grid or not grid.ai_move_tween or not grid.ai_move_tween.is_running():
+			return
+		grid.ai_move_tween.custom_step(10.0)
 
 
 # ---------- 辅助方法 ----------
@@ -190,6 +197,62 @@ func test_cancel_after_direction_resets() -> void:
 
 	assert_eq(gm.current_state, S_IDLE as GameManager.TurnState, "→ IDLE")
 	assert_eq(gm.selected_direction, -1, "方向重置")
+
+func test_red_can_cancel_after_choosing_power_before_first_direction() -> void:
+	var rm := _mk(Vector2i(0, 0), RED_CAMP, MarbleConst.MarbleColor.RED)
+	gm.current_state = S_SELECTED as GameManager.TurnState
+	gm.selected_marble = rm
+	gm.red_select_power(4)
+	assert_true(gm.can_cancel_selection(), "红球尚未选择第一步方向时可以取消")
+	assert_true(gm.cancel_selection())
+	assert_eq(gm.current_state, S_IDLE as GameManager.TurnState)
+	assert_eq(rm.get_current_hex(), Vector2(0, 0), "未移动的红球应留在原格")
+
+func test_black_selection_and_target_choice_can_be_canceled_before_movement() -> void:
+	var black := _mk(Vector2i(0, 0), RED_CAMP, MarbleConst.MarbleColor.BLACK)
+	var enemy := _mk(Vector2i(2, 0), BLUE_CAMP, MarbleConst.MarbleColor.WHITE)
+	gm.current_state = S_IDLE as GameManager.TurnState
+	gm.current_team = RED_CAMP
+	gm.select_marble(black)
+	assert_true(gm.can_cancel_selection(), "选中黑球后可以取消")
+	assert_true(gm.cancel_selection())
+	assert_eq(gm.current_state, S_IDLE as GameManager.TurnState)
+
+	gm.select_marble(black)
+	gm.black_select_target(enemy)
+	assert_true(gm.can_cancel_selection(), "黑球已选目标但未选方向时可以取消")
+	assert_true(gm.cancel_selection())
+	assert_eq(gm.current_state, S_IDLE as GameManager.TurnState)
+	assert_null(gm.selected_marble)
+	assert_null(gm.black_target_marble)
+	assert_eq(black.get_current_hex(), Vector2.ZERO)
+	assert_eq(enemy.get_current_hex(), Vector2(2, 0), "取消黑球不应移动目标")
+
+func test_ai_turn_and_yellow_gain_selection_are_not_cancelable() -> void:
+	var rm := _mk(Vector2i(0, 0), RED_CAMP, MarbleConst.MarbleColor.WHITE)
+	gm.current_state = S_SELECTED as GameManager.TurnState
+	gm.current_team = RED_CAMP
+	gm.selected_marble = rm
+	gm.set_ai_for_camp(RED_CAMP, RefCounted.new())
+	assert_false(gm.can_cancel_selection(), "AI 回合不应允许玩家取消")
+	assert_false(gm.cancel_selection())
+	gm.remove_ai_for_camp(RED_CAMP)
+	gm.current_state = GameManager.TurnState.YELLOW_GAIN_PICKING
+	assert_false(gm.can_cancel_selection(), "必选黄球增益目标不属于普通选球")
+	assert_false(gm.cancel_selection())
+
+func test_tutorial_escape_cancels_selection_before_exiting_tutorial() -> void:
+	var rm := _mk(Vector2i(0, 0), RED_CAMP, MarbleConst.MarbleColor.WHITE)
+	gm.tutorial_mode = true
+	gm.current_state = S_SELECTED as GameManager.TurnState
+	gm.selected_marble = rm
+	var escape := InputEventKey.new()
+	escape.pressed = true
+	escape.keycode = KEY_ESCAPE
+	gm._input(escape)
+	assert_eq(gm.current_state, S_IDLE as GameManager.TurnState)
+	assert_null(gm.selected_marble)
+	assert_true(gm.tutorial_mode, "已有选择时第一次 Esc 不应退出教程")
 
 
 func test_cancel_idle_does_nothing() -> void:
@@ -330,27 +393,31 @@ func test_red_full_flow() -> void:
 	gm.select_marble(rm)
 	gm.red_select_power(3)
 	gm.red_append_direction(RIGHT)
+	_finish_move_animation()
 	gm.red_append_direction(RIGHT)
+	_finish_move_animation()
 	gm.red_append_direction(RIGHT_UP)
+	_finish_move_animation()
 
 	# 红球(0,0)→RIGHT(1,0)→RIGHT(2,0)→RIGHT_UP(2,1)
 	assert_eq(rm.hex_coord, Vector2(2, 1), "到(2,1)")
 	assert_true(rm.is_alive, "存活")
 
 
-func test_red_cancel_during_picking() -> void:
+func test_red_cancel_is_disabled_after_first_step() -> void:
 	var rm := _mk(Vector2i(0, 0), RED_CAMP, MarbleConst.MarbleColor.RED)
 	gm.current_state = S_SELECTED as GameManager.TurnState
 	gm.selected_marble = rm
 	gm.red_select_power(3)
 	gm.red_append_direction(RIGHT)
 
-	gm.cancel_selection()
+	assert_false(gm.can_cancel_selection(), "红球迈出第一步后不能再取消")
+	assert_false(gm.cancel_selection())
 
-	assert_eq(gm.current_state, S_IDLE as GameManager.TurnState, "→ IDLE")
-	assert_eq(gm.red_step_directions.size(), 0, "方向已清空")
-	assert_eq(gm.red_total_steps, 0, "步数已清空")
-	assert_eq(rm.hex_coord, Vector2(0, 0), "未移动")
+	assert_eq(gm.current_state, S_RDIR as GameManager.TurnState, "保持逐格选向状态")
+	assert_eq(gm.red_step_directions.size(), 1, "已选择的方向保留")
+	assert_eq(gm.red_total_steps, 3, "总步数保留")
+	assert_eq(rm.hex_coord, Vector2(1, 0), "红球停留在已移动的位置")
 
 
 # ================================================================
@@ -445,8 +512,8 @@ func test_select_power_from_wrong_state_ignored() -> void:
 # 第10组：红球取消与棋盘状态验证
 # ================================================================
 
-func test_red_cancel_restores_grid_position() -> void:
-	# 红球已移动几步后取消，棋盘状态应正确恢复
+func test_red_moved_steps_cannot_be_canceled_back_to_start() -> void:
+	# 红球已移动几步后不能再用取消选择退回起点。
 	var rm := _mk(Vector2i(0, 0), RED_CAMP, MarbleConst.MarbleColor.RED)
 	_mk(Vector2i(10, 0), BLUE_CAMP, MarbleConst.MarbleColor.WHITE)
 	gm.current_team = RED_CAMP
@@ -455,16 +522,17 @@ func test_red_cancel_restores_grid_position() -> void:
 	gm.select_marble(rm)
 	gm.red_select_power(3)
 	gm.red_append_direction(RIGHT)
+	_finish_move_animation()
 	gm.red_append_direction(RIGHT)
+	_finish_move_animation()
 	# 红球已移动2步到(2,0)
 
-	gm.cancel_selection()
+	assert_false(gm.can_cancel_selection())
+	assert_false(gm.cancel_selection())
 
-	assert_eq(gm.current_state, S_IDLE as GameManager.TurnState, "→ IDLE")
-	# 检查棋盘：原位置有红球
-	assert_eq(grid.get_marble_at(0, 0), rm, "红球应回到(0,0)")
-	assert_null(grid.get_marble_at(1, 0), "(1,0)应为空")
-	assert_null(grid.get_marble_at(2, 0), "(2,0)应为空")
+	assert_eq(gm.current_state, S_RDIR as GameManager.TurnState)
+	assert_eq(grid.get_marble_at(2, 0), rm, "红球保留在已走到的(2,0)")
+	assert_null(grid.get_marble_at(0, 0), "起点不应被恢复")
 
 
 func test_red_cancel_before_any_move() -> void:
@@ -516,11 +584,12 @@ func test_red_select_power_from_rdir_rejected() -> void:
 # 第12组：红球碰撞后取消
 # ================================================================
 
-func test_red_cancel_after_collision_restores_grid() -> void:
-	# 红球碰撞后取消，应回到起始位置
+func test_red_collision_ends_turn_after_transferring_remaining_steps() -> void:
+	# 红球碰撞后速度已传给目标，红球停下且本回合立即结束。
 	var rm := _mk(Vector2i(0, 0), RED_CAMP, MarbleConst.MarbleColor.RED)
 	var _enemy := _mk(Vector2i(2, 0), BLUE_CAMP, MarbleConst.MarbleColor.WHITE)
 	_mk(Vector2i(10, 0), BLUE_CAMP, MarbleConst.MarbleColor.WHITE)
+	gm.all_marbles = marbles
 	gm.current_team = RED_CAMP
 	gm.current_state = S_IDLE as GameManager.TurnState
 
@@ -528,14 +597,15 @@ func test_red_cancel_after_collision_restores_grid() -> void:
 	gm.red_select_power(4)
 	# 第1步到(1,0)，第2步撞到(2,0)的enemy
 	gm.red_append_direction(RIGHT)
+	_finish_move_animation()
 	gm.red_append_direction(RIGHT)
-	# 此时红球应停在(1,0)（碰撞逻辑）
-
-	gm.cancel_selection()
-
-	assert_eq(gm.current_state, S_IDLE as GameManager.TurnState, "→ IDLE")
-	assert_eq(rm.hex_coord, Vector2(0, 0), "红球回(0,0)")
-	assert_eq(grid.get_marble_at(0, 0), rm, "棋盘上红球在(0,0)")
+	_finish_move_animation()
+	# 此时红球应停在(1,0)，剩余步数交给目标，不能再取消或继续选方向。
+	assert_eq(rm.hex_coord, Vector2(1, 0), "红球停在碰撞前位置")
+	assert_eq(gm.current_team, BLUE_CAMP, "碰撞后立即交给对方回合")
+	assert_eq(gm.current_state, S_IDLE as GameManager.TurnState, "新回合等待蓝方行动")
+	assert_eq(grid.get_marble_at(1, 0), rm, "红球仍留在碰撞前位置")
+	assert_eq(_enemy.get_current_hex(), Vector2(5, 0), "目标应继承红球剩余的3步")
 
 
 # ================================================================

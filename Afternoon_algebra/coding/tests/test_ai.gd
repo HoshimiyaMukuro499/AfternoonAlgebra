@@ -33,10 +33,10 @@ func after_each() -> void:
 	if random_ai:
 		random_ai = null
 	if grid:
-		grid.queue_free()
+		grid.free()
 		grid = null
 	if gm:
-		gm.queue_free()
+		gm.free()
 		gm = null
 
 # ── AIStrategy 基类 ──
@@ -70,8 +70,8 @@ func test_ai_strategy_get_alive_marbles() -> void:
 	assert_eq(alive.size(), 1, "应只返回存活的己方弹珠")
 	assert_eq(alive[0], m1, "应返回正确的弹珠引用")
 	
-	m1.queue_free()
-	m2.queue_free()
+	m1.free()
+	m2.free()
 
 func test_ai_strategy_opponent() -> void:
 	assert_eq(random_ai.opponent(RED), BLUE, "红的对手是蓝")
@@ -105,9 +105,9 @@ func test_random_select_marble_only_own_alive() -> void:
 	assert_eq(action.get("action"), "select_marble", "应返回 select_marble 动作")
 	assert_eq(action.marble, my_marble, "应选中己方存活弹珠")
 	
-	my_marble.queue_free()
-	enemy_marble.queue_free()
-	dead_marble.queue_free()
+	my_marble.free()
+	enemy_marble.free()
+	dead_marble.free()
 
 func test_random_select_direction() -> void:
 	gm.current_state = GameManager.TurnState.MARBLE_SELECTED
@@ -131,7 +131,7 @@ func test_random_red_power() -> void:
 	assert_eq(action.get("action"), "red_power", "红球应返回 red_power")
 	assert_between(action.power, 1, 5, "力度应在 1~5 范围内")
 	
-	red_marble.queue_free()
+	red_marble.free()
 
 func test_random_red_direction() -> void:
 	gm.current_state = GameManager.TurnState.RED_DIRECTION_PICKING
@@ -220,5 +220,5 @@ func test_ai_execute_red_vs_blue_action_flow() -> void:
 	assert_eq(action.get("action"), "select_marble", "IDLE 状态应返回 select_marble")
 	assert_eq(action.marble, marble, "应选中己方弹珠")
 	
-	marble.queue_free()
-	enemy.queue_free()
+	marble.free()
+	enemy.free()

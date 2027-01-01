@@ -231,7 +231,7 @@ func _actions_for_marble(env, m: Dictionary) -> Array:
 # 红球力度：对每个力度用 6 条直线 rollout 的快速价值取最优
 func _red_power_action(env, m: Dictionary, mover: int, pre_features: Array) -> Dictionary:
 	var mid: int = int(m["id"])
-	var max_power: int = int(m.get("max_steps", 5))
+	var max_power: int = int(m.get("max_steps", 4))
 	var best_power: int = 1
 	var best_score: float = INF_NEG
 	for power in range(1, max_power + 1):

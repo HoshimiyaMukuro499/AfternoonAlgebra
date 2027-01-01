@@ -35,10 +35,10 @@ func after_each() -> void:
 	if mcts_ai:
 		mcts_ai = null
 	if grid:
-		grid.queue_free()
+		grid.free()
 		grid = null
 	if gm:
-		gm.queue_free()
+		gm.free()
 		gm = null
 
 # ── 基础测试 ──
@@ -86,7 +86,7 @@ func test_capture_state_with_marbles() -> void:
 	assert_eq(marbles[0].get("color"), WHITE, "弹珠颜色应正确")
 	assert_true(marbles[0].get("is_alive"), "弹珠应存活")
 	
-	m1.queue_free()
+	m1.free()
 
 func test_capture_state_victory() -> void:
 	var m1 = Marble2D.new()
@@ -100,7 +100,7 @@ func test_capture_state_victory() -> void:
 	var state = mcts_ai._capture_state(gm)
 	assert_eq(state.get("winner"), RED, "只有红方弹珠时应判定红方胜利")
 	
-	m1.queue_free()
+	m1.free()
 
 # ── 动作生成测试 ──
 
@@ -122,7 +122,7 @@ func test_generate_select_marble_actions() -> void:
 			has_select = true
 	assert_true(has_select, "生成的动作应包含 select_marble")
 	
-	m1.queue_free()
+	m1.free()
 
 func test_generate_skip_black_marble() -> void:
 	var black = Marble2D.new()
@@ -154,8 +154,8 @@ func test_generate_skip_black_marble() -> void:
 	
 	assert_true(actions.size() > 0, "应有合法动作")
 	
-	black.queue_free()
-	white.queue_free()
+	black.free()
+	white.free()
 
 func test_generate_red_power_actions() -> void:
 	var red = Marble2D.new()
@@ -179,7 +179,7 @@ func test_generate_red_power_actions() -> void:
 	
 	assert_true(has_red_power, "红球应生成 red_power 动作")
 	
-	red.queue_free()
+	red.free()
 
 func test_generate_direction_actions() -> void:
 	var state = mcts_ai._capture_state(gm)
@@ -252,7 +252,7 @@ func test_find_marble_in_state() -> void:
 	assert_eq(found.get("id"), m.get_instance_id(), "应通过 ID 找到弹珠")
 	assert_eq(found.get("camp"), RED, "找到的弹珠阵营应正确")
 	
-	m.queue_free()
+	m.free()
 
 func test_sim_is_out_of_bounds() -> void:
 	assert_true(mcts_ai._sim_is_out_of_bounds(Vector2(100, 0)), "在棋盘外应返回 true")
@@ -293,7 +293,7 @@ func test_simulate_select_marble_action() -> void:
 	assert_eq(new_state.get("selected_marble"), m1.get_instance_id(), "选择弹珠后应更新 selected_marble")
 	assert_eq(new_state.get("state"), "marble_selected", "选择非红球后状态应变为 marble_selected")
 	
-	m1.queue_free()
+	m1.free()
 
 func test_simulate_select_direction_action() -> void:
 	var state = {
@@ -549,7 +549,7 @@ func test_mcts_decide_in_idle() -> void:
 	assert_eq(action.get("action"), "select_marble", "IDLE 状态应返回 select_marble")
 	assert_not_null(action.get("marble"), "应返回选中的弹珠")
 	
-	m1.queue_free()
+	m1.free()
 
 func test_mcts_decide_select_direction() -> void:
 	mcts_ai.set_simulation_count(TEST_SIMULATION_COUNT)
@@ -568,7 +568,7 @@ func test_mcts_decide_select_direction() -> void:
 	assert_eq(action.get("action"), "select_direction", "MARBLE_SELECTED 状态应返回 select_direction")
 	assert_between(action.get("direction"), 0, 5, "方向应在 0~5 范围内")
 	
-	m1.queue_free()
+	m1.free()
 
 func test_mcts_decide_select_power() -> void:
 	mcts_ai.set_simulation_count(TEST_SIMULATION_COUNT)
@@ -588,7 +588,7 @@ func test_mcts_decide_select_power() -> void:
 	assert_eq(action.get("action"), "select_power", "DIRECTION_SELECTED 状态应返回 select_power")
 	assert_between(action.get("power"), 1, 5, "力度应在 1~5 范围内")
 	
-	m1.queue_free()
+	m1.free()
 
 func test_mcts_decide_red_power() -> void:
 	mcts_ai.set_simulation_count(TEST_SIMULATION_COUNT)
@@ -607,7 +607,7 @@ func test_mcts_decide_red_power() -> void:
 	assert_eq(action.get("action"), "red_power", "红球应返回 red_power")
 	assert_between(action.get("power"), 1, 5, "力度应在 1~5 范围内")
 	
-	red_m.queue_free()
+	red_m.free()
 
 func test_mcts_decide_red_direction() -> void:
 	mcts_ai.set_simulation_count(TEST_SIMULATION_COUNT)
@@ -626,7 +626,7 @@ func test_mcts_decide_red_direction() -> void:
 	assert_eq(action.get("action"), "red_direction", "红球逐格应返回 red_direction")
 	assert_between(action.get("direction"), 0, 5, "方向应在 0~5 范围内")
 	
-	red_m.queue_free()
+	red_m.free()
 
 # ── 选珠阶段测试 ──
 
@@ -762,8 +762,8 @@ func test_mcts_empty_state_returns_empty_action() -> void:
 	var action = mcts_ai.decide(gm)
 	assert_not_null(action, "有己方弹珠时不应崩溃")
 	
-	m_blue.queue_free()
-	m_red.queue_free()
+	m_blue.free()
+	m_red.free()
 
 func test_mcts_config_methods() -> void:
 	mcts_ai.set_simulation_count(200)
@@ -878,8 +878,8 @@ func test_mcts_choose_best_action() -> void:
 		"setup_color", "setup_place"],
 		"返回的动作类型应合法")
 	
-	m1.queue_free()
-	m2.queue_free()
+	m1.free()
+	m2.free()
 
 # ── 执行完整性测试（确保代码不崩溃） ──
 
@@ -911,3 +911,7 @@ func test_mcts_with_real_game_manager() -> void:
 	# 验证 action 中的 marble 引用
 	if action.get("action") == "select_marble":
 		assert_not_null(action.get("marble"), "select_marble 应包含 marble 引用")
+
+	gm.all_marbles.clear()
+	m1.free()
+	m2.free()

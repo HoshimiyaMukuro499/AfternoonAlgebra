@@ -24,15 +24,15 @@ func after_each() -> void:
 	# 清理可能残留的随从
 	if white and is_instance_valid(white):
 		BlueMarbleHelper.clear_followers(white, [])
-		white.queue_free()
+		white.free()
 		white = null
 	if grid:
 		for hex in grid.marbles.keys():
 			var m = grid.marbles[hex]
 			if is_instance_valid(m) and m != white:
-				m.queue_free()
+				m.free()
 		grid.marbles.clear()
-		grid.queue_free()
+		grid.free()
 		grid = null
 
 # ---------- 碰撞步数加成测试 ----------
@@ -46,7 +46,7 @@ func test_white_gets_bonus_from_ally() -> void:
 	
 	var steps = white.on_collision_as_target(ally, 2, MarbleConst.HexDirection.LEFT)
 	assert_eq(steps, 3, "白球被友方碰撞时步数应+1")
-	ally.queue_free()
+	ally.free()
 
 func test_white_no_bonus_from_enemy() -> void:
 	var enemy = Marble2D.new()
@@ -57,7 +57,7 @@ func test_white_no_bonus_from_enemy() -> void:
 	
 	var steps = white.on_collision_as_target(enemy, 2, MarbleConst.HexDirection.LEFT)
 	assert_eq(steps, 2, "白球被敌方碰撞时步数不应+1")
-	enemy.queue_free()
+	enemy.free()
 
 func test_no_bonus_when_already_colored() -> void:
 	white.color = MarbleConst.MarbleColor.BLUE
@@ -69,7 +69,7 @@ func test_no_bonus_when_already_colored() -> void:
 	
 	var steps = white.on_collision_as_target(ally, 2, MarbleConst.HexDirection.LEFT)
 	assert_eq(steps, 2, "非白色时不应触发步数加成")
-	ally.queue_free()
+	ally.free()
 
 # ---------- 变色逻辑测试 ----------
 
@@ -155,4 +155,4 @@ func test_blue_white_collision_with_followers_grid_state() -> void:
 	assert_eq(grid.get_marble_at(4, 0), enemy, "被撞者应到达(4,0)")
 	assert_true(white.is_alive, "碰撞后白球应存活")
 	
-	enemy.queue_free()
+	enemy.free()

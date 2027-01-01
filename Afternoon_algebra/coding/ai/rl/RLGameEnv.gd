@@ -142,7 +142,7 @@ func _make_marble(id: int, camp: int, color: int, q: int, r: int) -> Dictionary:
 		"r": r,
 		"alive": true,
 		"push_range": 1,
-		"max_steps": 5,
+		"max_steps": 4,
 		"enhanced": false,
 		"follower_safe": false,
 		"has_changed": false,
@@ -729,7 +729,7 @@ func _apply_yellow_gain(target: Dictionary) -> void:
 		GREEN:
 			target["push_range"] = int(target.get("push_range", 1)) + 1
 		RED:
-			target["max_steps"] = int(target.get("max_steps", 5)) + 1
+					target["max_steps"] = int(target.get("max_steps", 4)) + 1
 		BLACK:
 			target["enhanced"] = true
 	target["boost_count"] = int(target.get("boost_count", 0)) + 1

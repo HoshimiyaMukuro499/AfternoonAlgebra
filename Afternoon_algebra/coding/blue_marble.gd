@@ -26,6 +26,8 @@ func move(direction: int, steps: int) -> void:
 		return
 	
 	on_before_move(direction, steps)
+	if hex_grid:
+		hex_grid.begin_move_batch()
 	
 	# 1. 生成随从（如果还没有，即未通过 select_direction 生成）
 	if followers.is_empty():
@@ -56,6 +58,8 @@ func move(direction: int, steps: int) -> void:
 	
 	# 清除所有随从（无论蓝球是否死亡）
 	BlueMarbleHelper.clear_followers(self, followers)
+	if hex_grid:
+		hex_grid.end_move_batch()
 	
 	on_after_move(direction, steps, is_alive)
 

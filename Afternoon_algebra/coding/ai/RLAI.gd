@@ -157,7 +157,7 @@ func _decide_marble_selected(gm: GameManager) -> Dictionary:
 			return {"action": "select_direction", "direction": int(_plan.get("dir", 0))}
 	# 计划缺失：用局部启发式
 	if int(marble.color) == MC.MarbleColor.RED:
-		var max_steps: int = int(marble.get("max_steps")) if "max_steps" in marble else 5
+		var max_steps: int = int(marble.get("max_steps")) if "max_steps" in marble else 4
 		return {"action": "red_power", "power": mini(3, max_steps)}
 	return {"action": "select_direction", "direction": _best_direction_to_enemy(gm, marble)}
 
@@ -244,7 +244,7 @@ func _capture_env(gm: GameManager, phase: String) -> Env:
 			"r": p.y,
 			"alive": true,
 			"push_range": int(marble.get("push_range")) if "push_range" in marble else 1,
-			"max_steps": int(marble.get("max_steps")) if "max_steps" in marble else 5,
+			"max_steps": int(marble.get("max_steps")) if "max_steps" in marble else 4,
 			"enhanced": bool(marble.get("enhanced")) if "enhanced" in marble else false,
 			"follower_safe": bool(marble.get("follower_safe")) if "follower_safe" in marble else false,
 			"has_changed": bool(marble.get("has_changed")) if "has_changed" in marble else false,
