@@ -24,15 +24,15 @@ func after_each() -> void:
 	# 清理所有可能残留的随从
 	if blue and is_instance_valid(blue):
 		BlueMarbleHelper.clear_followers(blue, blue.temp_followers)
-		blue.queue_free()
+		blue.free()
 		blue = null
 	if grid:
 		for hex in grid.marbles.keys():
 			var m = grid.marbles[hex]
 			if is_instance_valid(m) and m != blue:
-				m.queue_free()
+				m.free()
 		grid.marbles.clear()
-		grid.queue_free()
+		grid.free()
 		grid = null
 
 # ---------- 随从生成位置测试 ----------
@@ -63,7 +63,7 @@ func test_follower_spawn_avoids_occupied() -> void:
 	# 确保没有生成在被占据的格子上
 	for cell in cells:
 		assert_ne(cell, left_cell, "不应生成在被占据的格子上")
-	blocker.queue_free()
+	blocker.free()
 
 # ---------- 随从在棋盘上的生成与位置测试 ----------
 

@@ -3,7 +3,9 @@
 class_name TestUI
 extends "res://tests/base_test.gd"
 
-var ui: Node  # CanvasLayer with UI.gd script
+const GAME_UI_SCENE := preload("res://UI/GameUI.tscn")
+
+var ui: Node  # 真实 GameUI 场景实例
 var gm: GameManager
 var grid: HexGrid2D
 var marbles: Array[Marble2D] = []
@@ -13,41 +15,35 @@ const BLUE_CAMP := MarbleConst.Camp.BLUE
 
 func before_each() -> void:
 	gm = GameManager.new()
+	gm.initialize_game_on_ready = false
 	
 	grid = HexGrid2D.new()
 	grid.grid_radius = MarbleConst.GRID_RADIUS
 	grid.cell_size = MarbleConst.CELL_SIZE
 	gm.hex_grid = grid
+	gm.add_child(grid)
 	
-	# 创建 UI CanvasLayer 并添加脚本
-	ui = CanvasLayer.new()
-	ui.name = "UI"
-	var ui_script = load("res://UI/UI.gd")
-	ui.set_script(ui_script)
+	# 使用游戏实际加载的 GameUI 场景，确保 @onready 节点和信号连接都可验证。
+	ui = GAME_UI_SCENE.instantiate()
 	gm.add_child(ui)
 	gm.ui = ui
-	# 手动调用 _ready() 构建 UI（不在场景树中时 _ready 不会自动触发）
-	ui._ready()
+	add_child(gm)
+	await get_tree().process_frame
+	await get_tree().process_frame
 	
 	marbles = []
 
 func after_each() -> void:
 	for m in marbles:
 		if m and is_instance_valid(m):
-			m.queue_free()
+			m.free()
 	marbles.clear()
-	
-	if ui and is_instance_valid(ui):
-		if gm and is_instance_valid(gm) and gm.is_connected("state_changed", Callable(ui, "_on_state_changed")):
-			gm.disconnect("state_changed", Callable(ui, "_on_state_changed"))
-		ui.queue_free()
-		ui = null
-	if grid and is_instance_valid(grid):
-		grid.queue_free()
-		grid = null
 	if gm and is_instance_valid(gm):
 		gm.queue_free()
-		gm = null
+	gm = null
+	ui = null
+	grid = null
+	await get_tree().process_frame
 
 func _mk(coord: Vector2i, camp: int, color: int) -> Marble2D:
 	var m := Marble2D.new()
@@ -68,7 +64,7 @@ func test_ui_nodes_exist() -> void:
 	assert_not_null(ui.turn_label, "turn_label 应存在")
 	assert_not_null(ui.message_label, "message_label 应存在")
 	assert_not_null(ui.team_label, "team_label 应存在")
-	assert_not_null(ui.background_panel, "background_panel 应存在")
+	assert_not_null(ui.get_node_or_null("UIContainer/Background"), "Background 节点应存在")
 	assert_not_null(ui.setup_container, "setup_container 应存在")
 	assert_not_null(ui.setup_team_label, "setup_team_label 应存在")
 	assert_not_null(ui.setup_remaining_label, "setup_remaining_label 应存在")

@@ -14,6 +14,8 @@ const DIRECTION_NAMES = ["东", "东南", "西南", "西", "西北", "东北"]
 var hex_grid: HexGrid2D
 var all_marbles: Array[Marble2D] = []
 var ui: CanvasLayer
+# 场景运行时保持开启；纯 UI/状态测试可关闭，避免自动开始布阵。
+@export var initialize_game_on_ready: bool = true
 
 # AI 相关变量
 var ai_enabled: bool = false
@@ -161,6 +163,8 @@ func _input(event):
 			vp.set_input_as_handled()
 
 func _ready():
+	if not initialize_game_on_ready:
+		return
 	hex_grid = $HexGrid2D
 	
 	# 将棋盘居中
@@ -517,11 +521,15 @@ func red_select_power(power: int):
 func red_append_direction(direction: int):
 	if current_state != TurnState.RED_DIRECTION_PICKING or current_state == TurnState.VICTORY: return
 	if selected_marble == null: return
+	# 人类红球必须看完当前一格后再选下一方向；AI 路径本来就会逐格等待。
+	if not is_ai_turn() and hex_grid.ai_move_tween and hex_grid.ai_move_tween.is_running():
+		return
 	
 	red_step_directions.append(direction)
 	red_current_step_index += 1
 	
 	# 执行一步移动
+	_ensure_move_tween()
 	var success = _red_execute_single_step(direction)
 	
 	if not success:
@@ -594,6 +602,7 @@ func _execute_black_move():
 		_last_move_team = current_team
 		_last_move_color = black_marble.color
 		_is_black_move = true
+		_ensure_move_tween()
 		
 		# 使用 BlackMarbleHelper 执行强制移动
 		if black_marble.has_method("force_enemy_move"):
@@ -676,6 +685,7 @@ func execute_move():
 	
 	current_state = TurnState.EXECUTING
 	state_changed.emit(current_state)
+	_ensure_move_tween()
 	
 	if selected_marble and selected_marble.is_alive:
 		var marble = selected_marble
@@ -711,7 +721,7 @@ func execute_move():
 # 提取回合结束公共逻辑，方便测试和代码复用
 func _finish_turn():
 	# 碰撞可能让多颗球依次移动，播报要等实际轨迹播完。
-	if hex_grid and hex_grid.ai_move_tween and hex_grid.ai_move_tween.is_running():
+	if is_inside_tree() and hex_grid and hex_grid.ai_move_tween and hex_grid.ai_move_tween.is_running():
 		await hex_grid.ai_move_tween.finished
 	# 收集移动过程中的日志，并在 UI 上显示
 	if _logging_active:
@@ -766,6 +776,9 @@ func _continue_finish_turn():
 func cancel_selection():
 	if current_state == TurnState.IDLE or current_state == TurnState.EXECUTING or current_state == TurnState.VICTORY: 
 		hex_grid.clear_dir_highlights()
+		return
+	# AI 轨迹和人类逐格轨迹播放时都不能回退逻辑位置，否则视觉会与棋盘错位。
+	if hex_grid.ai_move_tween and hex_grid.ai_move_tween.is_running():
 		return
 	
 	# 黄球增益选择模式取消（不允许取消，必须选择目标）
@@ -1073,11 +1086,21 @@ func _trigger_ai_turn():
 				hex_grid.clear_dir_highlights()
 			return
 		if action.action != "yellow_gain":
-			hex_grid.ai_move_tween = create_tween()
-			hex_grid.ai_move_tween.tween_callback(hex_grid.clear_dir_highlights)
+			_ensure_move_tween()
 
 	await _execute_ai_action(action)
 	_ai_pending = false
+
+# 同一回合的所有主动移动、碰撞、随从和推挤共享一条串行动画队列。
+# 人类和 AI 都通过它播放，避免多步动作在一个帧内互相覆盖。
+func _ensure_move_tween() -> void:
+	# 纯逻辑单元测试没有把棋盘加入场景树，不创建无法运行的 Tween。
+	if not hex_grid or not hex_grid.is_inside_tree():
+		return
+	if hex_grid.ai_move_tween and hex_grid.ai_move_tween.is_running():
+		return
+	hex_grid.ai_move_tween = hex_grid.create_tween()
+	hex_grid.ai_move_tween.tween_callback(hex_grid.clear_dir_highlights)
 
 # 只预告已经决定的操作。碰撞、黄球的随机步数和黑球的偏转仍由原有规则结算。
 func _preview_ai_action(action: Dictionary) -> float:

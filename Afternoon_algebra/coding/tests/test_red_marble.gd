@@ -43,18 +43,25 @@ func before_each() -> void:
 	gm.all_marbles = [red_marble, blue_marble]
 
 func after_each() -> void:
+	_finish_move_animation()
 	if red_marble:
-		red_marble.queue_free()
+		red_marble.free()
 		red_marble = null
 	if blue_marble:
-		blue_marble.queue_free()
+		blue_marble.free()
 		blue_marble = null
 	if grid:
-		grid.queue_free()
+		grid.free()
 		grid = null
 	if gm:
-		gm.queue_free()
+		gm.free()
 		gm = null
+
+func _finish_move_animation() -> void:
+	for _i in range(8):
+		if not grid or not grid.ai_move_tween or not grid.ai_move_tween.is_running():
+			return
+		grid.ai_move_tween.custom_step(10.0)
 
 # ========== 红球选中测试 ==========
 
@@ -124,17 +131,17 @@ func test_red_append_direction_three_steps() -> void:
 	assert_eq(gm.red_step_directions[0], MarbleConst.HexDirection.RIGHT, "第1步方向RIGHT")
 	assert_eq(gm.red_current_step_index, 1, "第1步后索引为1")
 	assert_eq(gm.current_state, GameManager.TurnState.RED_DIRECTION_PICKING, "第1步后保持RED_DIRECTION_PICKING")
-	
 	# 添加第2步（未满，不触发执行）
 	gm.red_append_direction(MarbleConst.HexDirection.LEFT)
 	assert_eq(gm.red_step_directions.size(), 2, "第2步后应有2个方向")
 	assert_eq(gm.red_step_directions[1], MarbleConst.HexDirection.LEFT, "第2步方向LEFT")
 	assert_eq(gm.red_current_step_index, 2, "第2步后索引为2")
 	assert_eq(gm.current_state, GameManager.TurnState.RED_DIRECTION_PICKING, "第2步后保持RED_DIRECTION_PICKING")
+	_finish_move_animation()
 	
 	# 添加第3步（满，触发_red_execute_move -> start_turn）
 	gm.red_append_direction(MarbleConst.HexDirection.RIGHT_UP)
-	# 不在场景树中，立即执行完_red_execute_move和start_turn
+	_finish_move_animation()
 	assert_eq(gm.current_state, GameManager.TurnState.IDLE, "第3步后执行完成回到IDLE(新回合)")
 
 func test_red_append_direction_triggers_execution_when_full() -> void:
@@ -146,7 +153,7 @@ func test_red_append_direction_triggers_execution_when_full() -> void:
 	
 	# 选满方向后应自动执行
 	gm.red_append_direction(MarbleConst.HexDirection.RIGHT)
-	# 不在场景树中，立即执行完_red_execute_move和start_turn
+	_finish_move_animation()
 	assert_eq(gm.current_state, GameManager.TurnState.IDLE, "执行完成后应开始新回合(IDLE)")
 
 # ========== 红球取消选择测试 ==========
@@ -184,10 +191,11 @@ func test_red_flow_select_power_then_directions() -> void:
 	assert_eq(gm.red_step_directions.size(), 1, "第1步后有1个方向")
 	assert_eq(gm.red_current_step_index, 1, "第1步后索引为1")
 	assert_eq(gm.red_step_directions[0], MarbleConst.HexDirection.RIGHT, "第1步方向RIGHT")
+	_finish_move_animation()
 	
 	# 选第2步方向（满，触发执行）
 	gm.red_append_direction(MarbleConst.HexDirection.RIGHT_UP)
-	# 执行完成后，不在场景树中跳过await，start_turn将状态变为IDLE
+	_finish_move_animation()
 	assert_eq(gm.current_state, GameManager.TurnState.IDLE, "执行完成后应开始新回合(IDLE)")
 
 # ========== 红球移动+碰撞测试 ==========
@@ -241,7 +249,7 @@ func test_red_move_collision_triggers_continue() -> void:
 	assert_true(red_marble.is_alive, "红球碰撞后应存活")
 	assert_eq(red_marble.hex_coord, Vector2(0, 0), "红球应停在原地（碰撞发生的位置）")
 	
-	enemy.queue_free()
+	enemy.free()
 
 # ========== 红球与GameManager状态集成测试 ==========
 
@@ -273,7 +281,7 @@ func test_non_red_marble_uses_normal_flow() -> void:
 	
 	assert_eq(gm.current_state, GameManager.TurnState.MARBLE_SELECTED)
 	
-	white_marble.queue_free()
+	white_marble.free()
 
 # ========== 红球额外错误状态拒绝测试 ==========
 
@@ -333,7 +341,9 @@ func test_red_cancel_restores_position_and_grid() -> void:
 	gm.selected_marble = red_marble
 	gm.red_select_power(3)
 	gm.red_append_direction(MarbleConst.HexDirection.RIGHT)
+	_finish_move_animation()
 	gm.red_append_direction(MarbleConst.HexDirection.RIGHT)
+	_finish_move_animation()
 	# 红球已移动2步到(2,0)
 	
 	gm.cancel_selection()

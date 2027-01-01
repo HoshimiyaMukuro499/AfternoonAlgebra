@@ -22,20 +22,24 @@ func after_each() -> void:
 	_cleanup_marble(white_green)
 	_cleanup_marble(white_red)
 	_cleanup_marble(white_black)
+	white_blue = null
+	white_green = null
+	white_red = null
+	white_black = null
 	if grid:
 		for hex in grid.marbles.keys():
 			var m = grid.marbles[hex]
 			if is_instance_valid(m):
-				m.queue_free()
+				m.free()
 		grid.marbles.clear()
-		grid.queue_free()
+		grid.free()
 		grid = null
 
-func _cleanup_marble(m: Marble2D) -> void:
+func _cleanup_marble(m) -> void:
 	if m and is_instance_valid(m):
 		if "temp_followers" in m:
 			BlueMarbleHelper.clear_followers(m, m.temp_followers)
-		m.queue_free()
+		m.free()
 
 func _make_white_marble(hex: Vector2, camp: int = MarbleConst.Camp.RED) -> Marble2D:
 	var w = WhiteMarbleScript.new()
@@ -118,7 +122,7 @@ func test_white_changed_to_blue_move_collision() -> void:
 	assert_eq(grid.get_marble_at(1, 0), white_blue, "碰撞后白球应在(1,0)")
 	assert_eq(grid.get_marble_at(4, 0), enemy, "被撞者应在(4,0)")
 	assert_true(white_blue.is_alive, "碰撞后白球应存活")
-	enemy.queue_free()
+	enemy.free()
 
 # ========== 第三组：白球变色为绿 ==========
 
@@ -133,8 +137,8 @@ func test_white_changed_to_green_pushes_neighbors() -> void:
 	assert_eq(white_green.hex_coord, Vector2(1, 0), "绿球应到(1,0)")
 	assert_eq(neighbor1.hex_coord, Vector2(2, 0), "neighbor1 被推至(2,0)")
 	assert_eq(neighbor2.hex_coord, Vector2(0, 1), "neighbor2 不应被推")
-	neighbor1.queue_free()
-	neighbor2.queue_free()
+	neighbor1.free()
+	neighbor2.free()
 
 func test_white_changed_to_green_push_kills_if_out_of_bounds() -> void:
 	white_green = _make_white_marble(Vector2(0, 0))
@@ -169,7 +173,7 @@ func test_white_changed_to_red_collision_triggers_continue() -> void:
 	assert_eq(white_red.hex_coord, Vector2(1, 0), "红球碰撞后应停(1,0)")
 	assert_true(target.is_alive, "被撞者应存活")
 	assert_eq(target.hex_coord, Vector2(4, 0), "被撞者应到(4,0)")
-	target.queue_free()
+	target.free()
 
 # ========== 第五组：白球变色为黑 ==========
 
@@ -194,7 +198,7 @@ func test_white_changed_to_black_can_be_collided_into() -> void:
 	attacker.move(MarbleConst.HexDirection.RIGHT, 3)
 	assert_true(white_black.is_alive, "碰撞后黑球应存活")
 	assert_eq(white_black.hex_coord, Vector2(4, 0), "黑球被碰撞后应到(4,0)")
-	attacker.queue_free()
+	attacker.free()
 
 # ========== 第六组：黄球增益+变色 ==========
 
@@ -229,7 +233,7 @@ func test_changed_blue_collision_as_target_no_bonus() -> void:
 	var ally = _make_marble(Vector2(-1, 0), MarbleConst.Camp.RED, MarbleConst.MarbleColor.WHITE)
 	var steps = white_blue.on_collision_as_target(ally, 2, MarbleConst.HexDirection.RIGHT)
 	assert_eq(steps, 2, "变蓝后被友方碰撞不应有步数加成")
-	ally.queue_free()
+	ally.free()
 
 # ========== 第八组：多色白球棋盘状态 ==========
 
@@ -290,7 +294,7 @@ func test_yellow_boost_green_push_range_actually_pushes_multi_step() -> void:
 	white_green.move(MarbleConst.HexDirection.RIGHT, 2)
 	assert_true(white_green.is_alive, "绿球增益后移动应存活")
 	assert_eq(white_green.hex_coord, Vector2(2, 0), "绿球应到(2,0)")
-	neighbor1.queue_free()
+	neighbor1.free()
 
 # ========== 第十一组：黄球+红球 max_steps 综合测试 ==========
 
@@ -314,7 +318,7 @@ func test_white_changed_to_yellow_random_movement() -> void:
 	target.move(MarbleConst.HexDirection.RIGHT, 3)
 	var final_pos = target.hex_coord
 	assert_true(final_pos.x >= 1 && final_pos.x <= 5, "黄球移动步数应在1~5范围内")
-	assert_eq(final_pos.y, 0, "黄球y坐标应不变")
+	assert_eq(final_pos.y, 0.0, "黄球y坐标应不变")
 
 func test_white_changed_to_yellow_stays_alive_after_move() -> void:
 	"""白球变色为黄后移动应该存活"""
@@ -340,5 +344,5 @@ func test_green_white_pushes_along_path() -> void:
 	assert_true(white_green.is_alive, "绿球应存活")
 	# 绿球应停在 (0,0)（因为 m1 推不走）
 	assert_eq(white_green.hex_coord, Vector2(0, 0), "绿球路径被阻应停在(0,0)")
-	m1.queue_free()
-	m2.queue_free()
+	m1.free()
+	m2.free()

@@ -33,10 +33,10 @@ func after_each() -> void:
 	if heuristic_ai:
 		heuristic_ai = null
 	if grid:
-		grid.queue_free()
+		grid.free()
 		grid = null
 	if gm:
-		gm.queue_free()
+		gm.free()
 		gm = null
 
 # ── 基础测试 ──
@@ -58,7 +58,7 @@ func test_heuristic_ai_decide_in_idle() -> void:
 	var action = heuristic_ai.decide(gm)
 	assert_eq(action.get("action"), "select_marble", "IDLE 状态应返回 select_marble")
 	
-	my_marble.queue_free()
+	my_marble.free()
 
 func test_heuristic_ai_decide_select_marble_skips_black() -> void:
 	gm.current_team = RED
@@ -83,8 +83,8 @@ func test_heuristic_ai_decide_select_marble_skips_black() -> void:
 	assert_eq(action.get("action"), "select_marble", "应返回 select_marble")
 	assert_eq(action.marble, white_marble, "应优先选择非黑色弹珠")
 	
-	black_marble.queue_free()
-	white_marble.queue_free()
+	black_marble.free()
+	white_marble.free()
 
 func test_heuristic_ai_decide_direction() -> void:
 	gm.current_team = RED
@@ -102,7 +102,7 @@ func test_heuristic_ai_decide_direction() -> void:
 	assert_eq(action.get("action"), "select_direction", "MARBLE_SELECTED 状态应返回 select_direction")
 	assert_between(action.direction, 0, 5, "方向应在 0~5 范围内")
 	
-	my_marble.queue_free()
+	my_marble.free()
 
 func test_heuristic_ai_decide_power() -> void:
 	gm.current_team = RED
@@ -121,7 +121,7 @@ func test_heuristic_ai_decide_power() -> void:
 	assert_eq(action.get("action"), "select_power", "DIRECTION_SELECTED 状态应返回 select_power")
 	assert_between(action.power, 1, 5, "力度应在 1~5 范围内")
 	
-	my_marble.queue_free()
+	my_marble.free()
 
 func test_heuristic_ai_decide_red_power() -> void:
 	gm.current_team = RED
@@ -139,7 +139,7 @@ func test_heuristic_ai_decide_red_power() -> void:
 	assert_eq(action.get("action"), "red_power", "红球应返回 red_power")
 	assert_between(action.power, 1, 5, "力度应在 1~5 范围内")
 	
-	red_marble.queue_free()
+	red_marble.free()
 
 func test_heuristic_ai_decide_red_direction() -> void:
 	gm.current_team = RED
@@ -157,7 +157,7 @@ func test_heuristic_ai_decide_red_direction() -> void:
 	assert_eq(action.get("action"), "red_direction", "红球逐格应返回 red_direction")
 	assert_between(action.direction, 0, 5, "方向应在 0~5 范围内")
 	
-	red_marble.queue_free()
+	red_marble.free()
 
 # ── 决策：选择弹珠（白球靠近边界优先） ──
 
@@ -186,8 +186,8 @@ func test_heuristic_select_marble_prefers_boundary() -> void:
 	# 但由于没有敌人，边界弹珠可能得分不如中心弹珠
 	assert_not_null(action.marble, "应选择弹珠")
 	
-	center_marble.queue_free()
-	edge_marble.queue_free()
+	center_marble.free()
+	edge_marble.free()
 
 func test_heuristic_select_marble_prefers_high_value_color() -> void:
 	gm.current_team = RED
@@ -211,8 +211,8 @@ func test_heuristic_select_marble_prefers_high_value_color() -> void:
 	var action = heuristic_ai.decide(gm)
 	assert_eq(action.marble, white_marble, "白球（颜色价值更高）应被优先选择")
 	
-	yellow_marble.queue_free()
-	white_marble.queue_free()
+	yellow_marble.free()
+	white_marble.free()
 
 # ── 决策：方向选择（考虑颜色特性） ──
 
@@ -238,7 +238,7 @@ func test_heuristic_white_direction_avoids_out_of_bounds() -> void:
 	
 	# 清理
 	grid.remove_marble_by_node(marble)
-	marble.queue_free()
+	marble.free()
 
 func test_heuristic_white_direction_towards_enemy() -> void:
 	gm.current_team = RED
@@ -272,8 +272,8 @@ func test_heuristic_white_direction_towards_enemy() -> void:
 	
 	grid.remove_marble_by_node(marble)
 	grid.remove_marble_by_node(enemy)
-	marble.queue_free()
-	enemy.queue_free()
+	marble.free()
+	enemy.free()
 
 # ── 决策：力度选择 ──
 
@@ -302,7 +302,7 @@ func test_heuristic_power_prefers_mid_range() -> void:
 		pass
 	
 	grid.remove_marble_by_node(marble)
-	marble.queue_free()
+	marble.free()
 
 func test_heuristic_power_avoids_out_of_bounds() -> void:
 	gm.current_team = RED
@@ -328,7 +328,7 @@ func test_heuristic_power_avoids_out_of_bounds() -> void:
 	assert_true(action.power <= 2, "靠近边界时应选小力度（不超过2步）以避免出界")
 	
 	grid.remove_marble_by_node(marble)
-	marble.queue_free()
+	marble.free()
 
 # ── 棋盘评估 ──
 
@@ -353,12 +353,11 @@ func test_evaluate_marble_count_advantage() -> void:
 	gm.all_marbles.append(m2)
 	
 	var score = heuristic_ai.evaluate(gm, RED)
-	# 红方1个，蓝方1个，弹珠数量差为0
-	# 但由于颜色价值（白=5）和位置，分数可能略高或略低
-	# 主要验证评分不崩溃
+	# 数量、颜色和位置抵消；现有评估对威胁的权重略高于进攻，因此不应为正。
+	assert_true(score <= 0.0, "均势局面不应获得虚假的进攻优势")
 	
-	m1.queue_free()
-	m2.queue_free()
+	m1.free()
+	m2.free()
 
 func test_evaluate_red_more_marbles() -> void:
 	for i in range(3):
@@ -382,7 +381,7 @@ func test_evaluate_red_more_marbles() -> void:
 	
 	# 清理
 	for m in gm.all_marbles:
-		m.queue_free()
+		m.free()
 	gm.all_marbles.clear()
 
 func test_evaluate_blue_more_marbles() -> void:
@@ -406,7 +405,7 @@ func test_evaluate_blue_more_marbles() -> void:
 	assert_true(score < 0, "红方弹珠少时应为负分")
 	
 	for m in gm.all_marbles:
-		m.queue_free()
+		m.free()
 	gm.all_marbles.clear()
 
 func test_evaluate_prefers_center() -> void:
@@ -429,8 +428,8 @@ func test_evaluate_prefers_center() -> void:
 	# 红方在中心位置更好
 	assert_true(score > 0, "己方在中心敌方在边缘时应为正分")
 	
-	center.queue_free()
-	edge.queue_free()
+	center.free()
+	edge.free()
 
 func test_evaluate_penalizes_dead_marbles() -> void:
 	var alive = Marble2D.new()
@@ -440,13 +439,6 @@ func test_evaluate_penalizes_dead_marbles() -> void:
 	alive.hex_coord = Vector2(0, 0)
 	gm.all_marbles.append(alive)
 	
-	var dead = Marble2D.new()
-	dead.camp = RED
-	dead.is_alive = false
-	dead.color = WHITE
-	dead.hex_coord = Vector2(1, 0)
-	gm.all_marbles.append(dead)
-	
 	var enemy = Marble2D.new()
 	enemy.camp = BLUE
 	enemy.is_alive = true
@@ -454,13 +446,19 @@ func test_evaluate_penalizes_dead_marbles() -> void:
 	enemy.hex_coord = Vector2(3, 0)
 	gm.all_marbles.append(enemy)
 	
-	var score = heuristic_ai.evaluate(gm, RED)
-	# 红方总体少（1活 vs 1敌），应为负分
-	# 主要验证不死弹珠被忽略
+	var score_before = heuristic_ai.evaluate(gm, RED)
+	var dead = Marble2D.new()
+	dead.camp = RED
+	dead.is_alive = false
+	dead.color = WHITE
+	dead.hex_coord = Vector2(1, 0)
+	gm.all_marbles.append(dead)
+	var score_after = heuristic_ai.evaluate(gm, RED)
+	assert_eq(score_after, score_before, "死亡弹珠不应改变局面评分")
 	
-	alive.queue_free()
-	dead.queue_free()
-	enemy.queue_free()
+	alive.free()
+	dead.free()
+	enemy.free()
 
 # ── 设置阶段 ──
 
@@ -519,17 +517,17 @@ func test_heuristic_setup_placement_spreads_out() -> void:
 	m1.camp = RED
 	m1.is_alive = true
 	m1.hex_coord = Vector2(action1.q, action1.r)
+	m1.hex_grid = grid
+	grid.place_marble(m1, action1.q, action1.r)
 	gm.all_marbles.append(m1)
 	
 	# 第二次放置
 	var action2 = heuristic_ai.decide(gm)
 	
-	# 两个放置位置不应相同（但也不强制，因为位置有限）
-	var same_position = (action1.q == action2.q and action1.r == action2.r)
-	if same_position:
-		push_warning("两次放置位置相同（可能因可用位置有限）")
+	# 已占格必须被排除，后续放置应选择另一个位置。
+	assert_true(action1.q != action2.q or action1.r != action2.r, "连续放置应分散到不同格子")
 	
-	m1.queue_free()
+	m1.free()
 
 # ── 工具方法测试 ──
 
@@ -598,8 +596,8 @@ func test_blue_direction_with_enemy_nearby() -> void:
 	
 	grid.remove_marble_by_node(blue_marble)
 	grid.remove_marble_by_node(enemy)
-	blue_marble.queue_free()
-	enemy.queue_free()
+	blue_marble.free()
+	enemy.free()
 
 func test_green_direction_towards_enemy() -> void:
 	gm.current_team = RED
@@ -631,8 +629,8 @@ func test_green_direction_towards_enemy() -> void:
 	
 	grid.remove_marble_by_node(green_marble)
 	grid.remove_marble_by_node(enemy)
-	green_marble.queue_free()
-	enemy.queue_free()
+	green_marble.free()
+	enemy.free()
 
 # ── 黑球策略 ──
 
@@ -658,8 +656,8 @@ func test_black_marble_select_target() -> void:
 	assert_eq(action.get("action"), "select_enemy", "黑球应返回 select_enemy")
 	assert_not_null(action.marble, "应选择目标")
 	
-	enemy1.queue_free()
-	enemy2.queue_free()
+	enemy1.free()
+	enemy2.free()
 
 func test_black_marble_prefers_edge_enemy() -> void:
 	gm.current_team = RED
@@ -686,8 +684,8 @@ func test_black_marble_prefers_edge_enemy() -> void:
 	# 边缘敌人应优先被选中
 	assert_eq(action.marble, edge_enemy, "应优先选择靠近边缘的敌人")
 	
-	edge_enemy.queue_free()
-	center_enemy.queue_free()
+	edge_enemy.free()
+	center_enemy.free()
 
 func test_black_approx_direction_towards_edge() -> void:
 	gm.current_team = RED
@@ -705,7 +703,7 @@ func test_black_approx_direction_towards_edge() -> void:
 	# 应该选择指向边界的（右边=方向0）
 	assert_eq(action.direction, 0, "应选择指向棋盘外的方向（向右）")
 	
-	target.queue_free()
+	target.free()
 
 # ── 集成测试 ──
 
@@ -758,8 +756,8 @@ func test_heuristic_ai_can_execute_full_turn() -> void:
 	
 	grid.remove_marble_by_node(marble)
 	grid.remove_marble_by_node(enemy)
-	marble.queue_free()
-	enemy.queue_free()
+	marble.free()
+	enemy.free()
 
 func test_heuristic_ai_red_marble_flow() -> void:
 	gm.current_team = RED
@@ -782,4 +780,4 @@ func test_heuristic_ai_red_marble_flow() -> void:
 	var power_action = heuristic_ai.decide(gm)
 	assert_eq(power_action.get("action"), "red_power", "红球应选择力度")
 	
-	red_marble.queue_free()
+	red_marble.free()

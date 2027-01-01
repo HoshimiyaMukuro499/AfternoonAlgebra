@@ -26,13 +26,13 @@ func before_each() -> void:
 
 func after_each() -> void:
 	if marble:
-		marble.queue_free()
+		marble.free()
 		marble = null
 	if grid:
-		grid.queue_free()
+		grid.free()
 		grid = null
 	if gm:
-		gm.queue_free()
+		gm.free()
 		gm = null
 
 # ---------- 状态机初始状态测试 ----------

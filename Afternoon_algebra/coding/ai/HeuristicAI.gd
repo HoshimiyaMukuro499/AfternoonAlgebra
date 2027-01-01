@@ -87,7 +87,7 @@ func evaluate(gm: GameManager, for_camp: int) -> float:
 		var color_val = COLOR_VALUES.get(marble.color, 1)
 
 		# 黄球增益状态：被增益过的弹珠（蓝色随从安全 / 绿色范围+1 / 红色步数+1 / 黑色增强）更强
-		var boost = int(marble.get("boost_count", 0))
+		var boost = int(marble.get("boost_count")) if "boost_count" in marble else 0
 
 		# 边缘危险：越靠近棋盘外环越容易被推出界
 		var dist = max(abs(marble.hex_coord.x), abs(marble.hex_coord.y), abs(-marble.hex_coord.x - marble.hex_coord.y))
@@ -103,14 +103,14 @@ func evaluate(gm: GameManager, for_camp: int) -> float:
 			score += boost * WEIGHT_BOOST
 			score -= edge_danger * WEIGHT_EDGE_DANGER
 			# 未变色的白球仍有变色潜力，价值最高（最宝贵棋子）
-			if marble.color == MarbleConst.MarbleColor.WHITE and not bool(marble.get("has_changed", false)):
+			if marble.color == MarbleConst.MarbleColor.WHITE and marble.get("has_changed") != true:
 				score += WEIGHT_WHITE_POTENTIAL
 		else:
 			score -= pos_score * WEIGHT_POSITION
 			score -= color_val * WEIGHT_COLOR_VALUE
 			score -= boost * WEIGHT_BOOST
 			score += edge_danger * WEIGHT_EDGE_DANGER
-			if marble.color == MarbleConst.MarbleColor.WHITE and not bool(marble.get("has_changed", false)):
+			if marble.color == MarbleConst.MarbleColor.WHITE and marble.get("has_changed") != true:
 				score -= WEIGHT_WHITE_POTENTIAL
 
 	# 3. 威胁评估（敌方可能吃掉己方弹珠）
@@ -433,11 +433,11 @@ func _decide_select_marble_heuristic(gm: GameManager) -> Dictionary:
 		score += COLOR_VALUES.get(marble.color, 1) * 0.5
 
 		# 2.1 未变色的白球仍有变色潜力，额外加分
-		if marble.color == MarbleConst.MarbleColor.WHITE and not bool(marble.get("has_changed", false)):
+		if marble.color == MarbleConst.MarbleColor.WHITE and marble.get("has_changed") != true:
 			score += 1.0
 
 		# 2.2 已被黄球增益的弹珠更强（随从安全/范围+1/步数+1/增强），优先出动
-		score += int(marble.get("boost_count", 0)) * 0.5
+		score += int(marble.get("boost_count")) * 0.5 if "boost_count" in marble else 0.0
 
 		# 3. 靠近边界（可能把对方推出界）加分
 		var dist_to_center = max(abs(pos.x), abs(pos.y), abs(-pos.x - pos.y))
@@ -531,7 +531,7 @@ func _evaluate_single_direction(gm: GameManager, marble: Marble2D, pos: Vector2,
 	
 	# 5. 蓝色：检查随从生成位是否可用，并评估随从出界风险
 	if is_blue:
-		var follower_safe = bool(marble.get("follower_safe", false))
+		var follower_safe = marble.get("follower_safe") == true if "follower_safe" in marble else false
 		var left_dir = (dir + 1) % 6
 		var right_dir = (dir + 5) % 6
 		for spawn_dir in [left_dir, right_dir]:
@@ -624,7 +624,7 @@ func _decide_green_direction(gm: GameManager, marble: Marble2D, pos: Vector2, en
 	# 绿球：往敌方密集区走，利用推挤一次推动多个敌方弹珠
 	# 推挤范围受 push_range 影响（初始1，可被黄球增益提升）；范围越大越危险
 	# 停止后会对相邻6格的弹珠同时推挤 push_range 格，优先瞄准边界附近的敌方弹珠
-	var push_range = int(marble.get("push_range", 1))
+	var push_range = int(marble.get("push_range")) if "push_range" in marble else 1
 	var best_dir = 0
 	var best_score = -9999.0
 	var power = 3
@@ -799,7 +799,7 @@ func _decide_red_power_heuristic(gm: GameManager) -> Dictionary:
 	var enemy_camp = opponent(gm.current_team)
 
 	# 红球：尊重实际 max_steps（默认5，可被黄球增益提升），暴力枚举步数1~max_steps
-	var max_steps = int(marble.get("max_steps", 5))
+	var max_steps = int(marble.get("max_steps")) if "max_steps" in marble else 5
 	var best_power = min(3, max_steps)
 	var best_score = -9999.0
 
@@ -817,7 +817,7 @@ func _simulate_red_path(gm: GameManager, marble: Marble2D, start_pos: Vector2, s
 	var current = start_pos
 
 	# 尊重红球实际 max_steps（默认5，可被黄球增益提升）
-	var max_steps = int(marble.get("max_steps", 5))
+	var max_steps = int(marble.get("max_steps")) if "max_steps" in marble else 5
 	var effective_steps = min(steps, max_steps)
 
 	for step in range(effective_steps):
@@ -954,7 +954,7 @@ func _decide_black_target_heuristic(gm: GameManager) -> Dictionary:
 
 	# 黑球自身状态：增强（enhanced）时强制移动固定为3步，更可靠、射程更远
 	var black_marble = gm.selected_marble
-	var enhanced = bool(black_marble.get("enhanced", false)) if is_instance_valid(black_marble) else false
+	var enhanced = black_marble.get("enhanced") == true if is_instance_valid(black_marble) and "enhanced" in black_marble else false
 	var forced_steps = 3 if enhanced else 2  # 未增强时随机2或3步，按较保守的2步估计
 
 	# 评分每个敌方目标

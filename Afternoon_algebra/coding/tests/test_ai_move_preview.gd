@@ -48,6 +48,43 @@ func test_ai_slide_keeps_all_steps_without_delaying_board_state() -> void:
 	grid.ai_move_tween.custom_step(0.31)
 	assert_eq(m.position, grid.hex_to_world(3, 0))
 
+func test_human_move_uses_the_same_serial_queue() -> void:
+	var m := _place(0, MarbleConst.Camp.RED, MarbleConst.MarbleColor.WHITE)
+	add_child(grid)
+	# 未配置任何 AI 阵营；这里明确验证玩家也走共享队列。
+	assert_false(gm.is_ai_turn())
+	gm._ensure_move_tween()
+	m.move(RIGHT, 3)
+	assert_eq(m.get_current_hex(), Vector2(3, 0), "玩家移动仍应立即完成逻辑结算")
+	assert_eq(m.position, Vector2.ZERO, "视觉位置从起点逐格播放")
+	# 首个更新先执行清高亮/轨迹回调，随后才开始滑动属性。
+	grid.ai_move_tween.custom_step(0.001)
+	grid.ai_move_tween.custom_step(0.15)
+	assert_almost_eq(m.position.x, grid.hex_to_world(1, 0).x, 0.5)
+	grid.ai_move_tween.custom_step(0.31)
+	assert_eq(m.position, grid.hex_to_world(3, 0), "多步玩家移动应保留每一步动画")
+
+func test_human_red_step_blocks_next_input_and_cancel_while_sliding() -> void:
+	var m := _place(0, MarbleConst.Camp.RED, MarbleConst.MarbleColor.RED)
+	add_child(grid)
+	gm.current_team = MarbleConst.Camp.RED
+	gm.current_state = GameManager.TurnState.RED_DIRECTION_PICKING
+	gm.selected_marble = m
+	gm.red_total_steps = 2
+
+	gm.red_append_direction(RIGHT)
+	assert_eq(m.get_current_hex(), Vector2(1, 0))
+	gm.red_append_direction(MarbleConst.HexDirection.LEFT)
+	assert_eq(gm.red_step_directions.size(), 1, "上一步尚未播完时不能继续改方向")
+	gm.cancel_selection()
+	assert_eq(gm.current_state, GameManager.TurnState.RED_DIRECTION_PICKING, "轨迹播放期间不能回退")
+
+	grid.ai_move_tween.custom_step(0.001)
+	grid.ai_move_tween.custom_step(0.15)
+	gm.cancel_selection()
+	assert_eq(gm.current_state, GameManager.TurnState.IDLE, "轨迹播完后恢复取消操作")
+	assert_eq(m.get_current_hex(), Vector2.ZERO)
+
 func test_ai_preview_rejects_player_power_and_cancel() -> void:
 	var handler = preload("res://InputHandler.gd").new()
 	handler.game_manager = gm

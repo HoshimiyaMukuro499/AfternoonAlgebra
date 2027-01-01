@@ -42,21 +42,28 @@ func before_each() -> void:
 
 
 func after_each() -> void:
+	_finish_move_animation()
 	for m in marbles:
 		if m and is_instance_valid(m):
-			m.queue_free()
+			m.free()
 	marbles.clear()
 	if grid:
 		for hex in grid.marbles.keys():
 			var m = grid.marbles[hex]
 			if is_instance_valid(m):
-				m.queue_free()
+				m.free()
 		grid.marbles.clear()
-		grid.queue_free()
+		grid.free()
 		grid = null
 	if gm:
-		gm.queue_free()
+		gm.free()
 		gm = null
+
+func _finish_move_animation() -> void:
+	for _i in range(8):
+		if not grid or not grid.ai_move_tween or not grid.ai_move_tween.is_running():
+			return
+		grid.ai_move_tween.custom_step(10.0)
 
 
 # ---------- 辅助方法 ----------
@@ -330,8 +337,11 @@ func test_red_full_flow() -> void:
 	gm.select_marble(rm)
 	gm.red_select_power(3)
 	gm.red_append_direction(RIGHT)
+	_finish_move_animation()
 	gm.red_append_direction(RIGHT)
+	_finish_move_animation()
 	gm.red_append_direction(RIGHT_UP)
+	_finish_move_animation()
 
 	# 红球(0,0)→RIGHT(1,0)→RIGHT(2,0)→RIGHT_UP(2,1)
 	assert_eq(rm.hex_coord, Vector2(2, 1), "到(2,1)")
@@ -455,7 +465,9 @@ func test_red_cancel_restores_grid_position() -> void:
 	gm.select_marble(rm)
 	gm.red_select_power(3)
 	gm.red_append_direction(RIGHT)
+	_finish_move_animation()
 	gm.red_append_direction(RIGHT)
+	_finish_move_animation()
 	# 红球已移动2步到(2,0)
 
 	gm.cancel_selection()
@@ -528,7 +540,9 @@ func test_red_cancel_after_collision_restores_grid() -> void:
 	gm.red_select_power(4)
 	# 第1步到(1,0)，第2步撞到(2,0)的enemy
 	gm.red_append_direction(RIGHT)
+	_finish_move_animation()
 	gm.red_append_direction(RIGHT)
+	_finish_move_animation()
 	# 此时红球应停在(1,0)（碰撞逻辑）
 
 	gm.cancel_selection()
