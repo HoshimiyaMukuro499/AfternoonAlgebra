@@ -22,6 +22,7 @@ var ai_strategies: Dictionary = {}  # camp -> AI策略实例
 var _ai_pending: bool = false  # 防止重复触发 AI
 const AI_PREVIEW_SECONDS := 0.65
 const AI_RED_STEP_SECONDS := 0.32
+const AI_MOVE_LOG_HOLD_SECONDS := 2.0
 
 # 教程模式变量
 var tutorial_mode: bool = false        # 是否处于教程模式
@@ -642,9 +643,12 @@ func _red_finish_turn():
 		selected_marble.on_after_move(last_dir, red_total_steps, selected_marble.is_alive)
 		selected_marble.unhighlight()
 	
-	# 在不处于场景树中的测试环境里，同步执行后续逻辑
-	if is_inside_tree():
-		await get_tree().create_timer(0.5).timeout
+	# 等本步滑动真正结束。AI 的共享动画由 _finish_turn 等待；这里只等待
+	# 玩家侧单独创建的 _slide_tween，避免固定等待 0.5 秒拖慢红球。
+	if is_inside_tree() and selected_marble and is_instance_valid(selected_marble):
+		var slide_tween = selected_marble._slide_tween
+		if slide_tween and slide_tween.is_running():
+			await slide_tween.finished
 	
 	_finish_turn()
 
@@ -712,15 +716,16 @@ func _finish_turn():
 	# 收集移动过程中的日志，并在 UI 上显示
 	if _logging_active:
 		_finish_move_logging()
-		# 延迟 2 秒，让玩家看清移动播报后再执行后续逻辑
-		_postpone_finish_pending = true
-		if not _postpone_finish_timer:
-			_postpone_finish_timer = Timer.new()
-			_postpone_finish_timer.one_shot = true
-			_postpone_finish_timer.timeout.connect(_on_postpone_finish_timeout)
-			add_child(_postpone_finish_timer)
-		_postpone_finish_timer.start(2.0)
-		return
+		# 看清移动播报只对 AI 回合有价值。玩家行动结算后应立即交还操作权。
+		if _last_move_team in ai_teams and is_inside_tree():
+			_postpone_finish_pending = true
+			if not _postpone_finish_timer:
+				_postpone_finish_timer = Timer.new()
+				_postpone_finish_timer.one_shot = true
+				_postpone_finish_timer.timeout.connect(_on_postpone_finish_timeout)
+				add_child(_postpone_finish_timer)
+			_postpone_finish_timer.start(AI_MOVE_LOG_HOLD_SECONDS)
+			return
 	# 如果不需要延迟，直接继续后续逻辑
 	_continue_finish_turn()
 

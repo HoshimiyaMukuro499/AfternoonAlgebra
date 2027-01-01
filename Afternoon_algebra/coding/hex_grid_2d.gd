@@ -113,6 +113,48 @@ func preview_ai_move(origin: Vector2, direction: int, steps: int, source: Vector
 	if direction >= 0:
 		highlight_path(origin, direction, steps, Color(1.0, 0.66, 0.16, 0.85))
 
+# 在共享动画队列中的正确时刻播放一次方向提示。蓝球随从和绿球推挤共用它，
+# 使附加移动不会被误看成普通瞬移或与主动弹珠无关的位移。
+func queue_motion_hint(from_hex: Vector2, to_hex: Vector2, color: Color, duration: float = 0.34) -> void:
+	var from_world = hex_to_world(int(from_hex.x), int(from_hex.y))
+	var to_world = hex_to_world(int(to_hex.x), int(to_hex.y))
+	if ai_move_tween and ai_move_tween.is_running():
+		ai_move_tween.tween_callback(_play_motion_hint.bind(from_world, to_world, color, duration))
+	else:
+		_play_motion_hint(from_world, to_world, color, duration)
+
+func _play_motion_hint(from_world: Vector2, to_world: Vector2, color: Color, duration: float) -> void:
+	if from_world.distance_to(to_world) < 1.0:
+		return
+	var hint = Node2D.new()
+	hint.name = "AI_MotionHint"
+	hint.z_index = 5
+	add_child(hint)
+
+	var line = Line2D.new()
+	line.points = PackedVector2Array([from_world, to_world])
+	line.width = max(5.0, cell_size * 0.14)
+	line.default_color = color
+	line.antialiased = true
+	hint.add_child(line)
+
+	var direction = (to_world - from_world).normalized()
+	var back = -direction * cell_size * 0.38
+	var head = Line2D.new()
+	head.points = PackedVector2Array([
+		to_world + back.rotated(0.65),
+		to_world,
+		to_world + back.rotated(-0.65),
+	])
+	head.width = line.width
+	head.default_color = color
+	head.antialiased = true
+	hint.add_child(head)
+
+	var fade = create_tween()
+	fade.tween_property(hint, "modulate:a", 0.0, duration).set_delay(duration * 0.55)
+	fade.tween_callback(hint.queue_free)
+
 # 高亮弹珠周围的可行走方向（常驻功能），显示每个方向的最大移动范围
 func highlight_neighbors(hex: Vector2, max_steps: int = 5, col: Color = Color(0.3, 0.7, 1.0, 0.5)):
 	dir_highlight_cells.clear()

@@ -78,3 +78,38 @@ func test_ai_new_turn_cancels_previous_announcement_timer() -> void:
 	assert_true(timer.is_stopped())
 	assert_false(gm._postpone_finish_pending)
 	timer.free()
+
+func test_ai_followers_slide_and_clear_after_the_shared_queue() -> void:
+	var blue := _place(0, MarbleConst.Camp.BLUE, MarbleConst.MarbleColor.BLUE)
+	add_child(grid)
+	grid.ai_move_tween = grid.create_tween()
+	var followers = BlueMarbleHelper.spawn_followers(blue, RIGHT)
+	var follower = followers[0]
+	var start_hex = grid.get_marble_hex(follower)
+	var start_position = follower.position
+
+	assert_true(BlueMarbleHelper.move_followers(blue, followers, RIGHT, 2))
+	var target_hex = grid.get_marble_hex(follower)
+	assert_ne(target_hex, start_hex, "目标格应立即完成逻辑结算")
+	assert_eq(follower.position, start_position, "表现位置仍应等待共享动画")
+	BlueMarbleHelper.clear_followers(blue, followers)
+	assert_false(follower.is_queued_for_deletion(), "随从不能在动画开始前被清除")
+
+	grid.ai_move_tween.custom_step(1.0)
+	assert_eq(follower.position, grid.hex_to_world(int(target_hex.x), int(target_hex.y)))
+	assert_true(follower.is_queued_for_deletion(), "动画播完后随从才应清除")
+
+func test_ai_green_push_queues_a_visible_direction_hint() -> void:
+	var green := _place(0, MarbleConst.Camp.RED, MarbleConst.MarbleColor.GREEN)
+	var target := _place(1, MarbleConst.Camp.BLUE, MarbleConst.MarbleColor.WHITE)
+	add_child(grid)
+	grid.ai_move_tween = grid.create_tween()
+	var start_position = target.position
+
+	GreenMarbleHelper.push_neighbors(green, 1)
+	assert_eq(target.get_current_hex(), Vector2(2, 0), "推挤结果应立即完成逻辑结算")
+	assert_eq(target.position, start_position, "目标应由共享队列滑出")
+	assert_eq(grid.get_node_or_null("AI_MotionHint"), null, "提示要与目标移动一起开始")
+
+	grid.ai_move_tween.custom_step(0.01)
+	assert_not_null(grid.get_node_or_null("AI_MotionHint"), "推挤开始时应有方向提示")

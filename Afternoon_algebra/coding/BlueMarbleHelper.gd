@@ -28,9 +28,11 @@ static func spawn_initial_followers(marble: Marble2D) -> Array[Node2D]:
 # 返回值：如果所有随从移动过程中均未出界，返回 true；只要有一个出界就返回 false
 static func move_followers(marble: Marble2D, followers: Array[Node2D], direction: int, steps: int) -> bool:
 	# 先计算每个随从的最终位置
+	var start_positions: Array[Vector2] = []
 	var final_positions: Array[Vector2] = []
 	for f in followers:
 		var start = marble.hex_grid.get_marble_hex(f)
+		start_positions.append(start)
 		var final_pos = _calculate_final_position(marble, start, direction, steps)
 		if final_pos == Vector2(-9999, -9999):  # 出界标记
 			return false
@@ -39,11 +41,22 @@ static func move_followers(marble: Marble2D, followers: Array[Node2D], direction
 	# 然后一次性移动所有随从到最终位置
 	for i in range(followers.size()):
 		var f = followers[i]
+		var start = start_positions[i]
 		var target = final_positions[i]
+		var visual_start = f.position
 		# 从棋盘移除旧位置
 		marble.hex_grid.remove_marble_by_node(f)
 		# 放置到新位置
 		marble.hex_grid.place_marble(f, target.x, target.y)
+		# 逻辑仍立即结算；AI 回合把随从逐格排在共享队列里，并保留到动画播完。
+		if target != start and marble.hex_grid.ai_move_tween and marble.hex_grid.ai_move_tween.is_running():
+			f.position = visual_start
+			marble.hex_grid.queue_motion_hint(start, target, Color(0.25, 0.92, 1.0, 0.95), 0.38)
+			var cursor = start
+			while cursor != target:
+				cursor = marble.get_neighbor_hex(cursor, direction)
+				var step_world = marble.hex_grid.hex_to_world(int(cursor.x), int(cursor.y))
+				marble.hex_grid.ai_move_tween.tween_property(f, "position", step_world, 0.15)
 	
 	return true
 
@@ -73,11 +86,24 @@ static func _calculate_final_position(marble: Marble2D, start: Vector2, dir: int
 
 # 清除所有随从（从棋盘移除并释放节点）
 static func clear_followers(marble: Marble2D, followers: Array[Node2D]) -> void:
+	var pending: Array[Node2D] = []
 	for f in followers:
 		if is_instance_valid(f):
-			marble.hex_grid.remove_marble_by_node(f)
-			f.queue_free()
+			pending.append(f)
 	followers.clear()
+	var grid = marble.hex_grid if is_instance_valid(marble) else null
+	if grid and grid.ai_move_tween and grid.ai_move_tween.is_running():
+		grid.ai_move_tween.tween_callback(_finalize_followers.bind(grid, pending))
+	else:
+		_finalize_followers(grid, pending)
+
+static func _finalize_followers(grid: HexGrid2D, followers: Array[Node2D]) -> void:
+	for f in followers:
+		if not is_instance_valid(f):
+			continue
+		if grid and is_instance_valid(grid):
+			grid.remove_marble_by_node(f)
+		f.queue_free()
 
 
 # ---------- 私有实现细节（静态） ----------
@@ -123,7 +149,7 @@ static func _create_follower(marble: Marble2D, cell: Vector2) -> Node2D:
 	var texture = _create_circle_texture(16, Color.CYAN)  # 半径 16px
 	follower.texture = texture
 	follower.centered = true
-	follower.scale = Vector2(0.5, 0.5)   # 适当缩放，使其大小与弹珠匹配
+	follower.scale = Vector2(0.7, 0.7)   # 保持从属感，同时能在移动和方向提示中辨认
 	# 添加到棋盘管理器中，并更新其坐标
 	marble.hex_grid.add_child(follower)
 	marble.hex_grid.place_marble(follower, cell.x, cell.y)

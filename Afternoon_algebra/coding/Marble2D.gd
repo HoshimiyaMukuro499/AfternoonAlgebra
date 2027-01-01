@@ -191,9 +191,7 @@ func _move_step_by_step(direction: int, steps: int) -> bool:
 			if not is_inside_tree():
 				position = new_world
 			elif hex_grid.ai_move_tween and hex_grid.ai_move_tween.is_running():
-				position = visual_start
-				hex_grid.ai_move_tween.tween_callback(_create_move_trail.bind(prev_hex, old_world, new_world))
-				hex_grid.ai_move_tween.tween_property(self, "position", new_world, 0.15)
+				_queue_ai_step_animation(visual_start, prev_hex, current)
 			else:
 				if _slide_tween and _slide_tween.is_running():
 					_slide_tween.kill()
@@ -206,6 +204,18 @@ func _move_step_by_step(direction: int, steps: int) -> bool:
 	
 	_recursion_depth -= 1
 	return true
+
+
+# 把一格逻辑移动排进 AI 的共享动画队列。普通 _move_step_by_step 和直接操作
+# hex_grid 的特殊移动（例如白球变绿后的推挤）都通过这里保持相同表现。
+func _queue_ai_step_animation(visual_start: Vector2, prev_hex: Vector2, new_hex: Vector2) -> void:
+	if not hex_grid or not hex_grid.ai_move_tween or not hex_grid.ai_move_tween.is_running():
+		return
+	var old_world = hex_grid.hex_to_world(int(prev_hex.x), int(prev_hex.y))
+	var new_world = hex_grid.hex_to_world(int(new_hex.x), int(new_hex.y))
+	position = visual_start
+	hex_grid.ai_move_tween.tween_callback(_create_move_trail.bind(prev_hex, old_world, new_world))
+	hex_grid.ai_move_tween.tween_property(self, "position", new_world, 0.15)
 
 
 # ---------- 碰撞视觉特效 ----------
