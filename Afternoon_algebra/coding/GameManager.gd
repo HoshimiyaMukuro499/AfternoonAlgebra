@@ -159,8 +159,15 @@ func _input(event):
 	if not tutorial_mode:
 		return
 	if event is InputEventKey and event.pressed and event.keycode == KEY_ESCAPE:
+		# 教程中若已选中弹珠，第一次 Esc 只取消当前选择；再次 Esc 才退出教程。
+		if can_cancel_selection():
+			cancel_selection()
+			var tutorial_vp = get_viewport() if is_inside_tree() else null
+			if tutorial_vp:
+				tutorial_vp.set_input_as_handled()
+			return
 		exit_tutorial_mode()
-		var vp = get_viewport()
+		var vp = get_viewport() if is_inside_tree() else null
 		if vp:
 			vp.set_input_as_handled()
 
@@ -785,18 +792,34 @@ func _continue_finish_turn():
 		current_team = MarbleConst.Camp.BLUE if current_team == MarbleConst.Camp.RED else MarbleConst.Camp.RED
 	start_turn()
 
-func cancel_selection():
-	if current_state == TurnState.IDLE or current_state == TurnState.EXECUTING or current_state == TurnState.VICTORY: 
-		hex_grid.clear_dir_highlights()
-		return
-	# AI 轨迹和人类逐格轨迹播放时都不能回退逻辑位置，否则视觉会与棋盘错位。
-	if hex_grid.ai_move_tween and hex_grid.ai_move_tween.is_running():
-		return
-	
-	# 黄球增益选择模式取消（不允许取消，必须选择目标）
+func can_cancel_selection() -> bool:
+	if setup_phase_active or is_ai_turn() or selected_marble == null:
+		return false
+	if hex_grid and hex_grid.ai_move_tween and hex_grid.ai_move_tween.is_running():
+		return false
+	var cancelable_states := [
+		TurnState.MARBLE_SELECTED,
+		TurnState.DIRECTION_SELECTED,
+		TurnState.RED_DIRECTION_PICKING,
+		TurnState.BLACK_MARBLE_SELECTED,
+		TurnState.BLACK_TARGET_PICKING,
+	]
+	if current_state not in cancelable_states:
+		return false
+	# 红球一旦选择过第一步就已开始移动，不能再退回；未选方向前可以取消。
+	if current_state == TurnState.RED_DIRECTION_PICKING:
+		return red_current_step_index == 0 and red_moved_steps == 0
+	return true
+
+func cancel_selection() -> bool:
 	if current_state == TurnState.YELLOW_GAIN_PICKING:
 		print("黄球增益：必须选择一个增益目标，不能取消")
-		return
+		return false
+	if not can_cancel_selection():
+		hex_grid.clear_dir_highlights()
+		return false
+
+	hex_grid.clear_dir_highlights()
 	
 	# 移动过程中取消时，清除尚未完成的日志
 	if _logging_active:
@@ -806,7 +829,7 @@ func cancel_selection():
 		_logging_active = false
 	
 	# 黑球选择模式取消
-	if current_state in [TurnState.BLACK_MARBLE_SELECTED, TurnState.BLACK_TARGET_PICKING, TurnState.BLACK_DIRECTION_PICKING]:
+	if current_state in [TurnState.BLACK_MARBLE_SELECTED, TurnState.BLACK_TARGET_PICKING]:
 		if selected_marble:
 			selected_marble.unhighlight()
 		selected_marble = null
@@ -817,7 +840,7 @@ func cancel_selection():
 		if ui:
 			ui.update_message("已取消选择，请点击己方弹珠")
 		state_changed.emit(current_state)
-		return
+		return true
 	
 	# 红球逐格选方向模式取消
 	if current_state == TurnState.RED_DIRECTION_PICKING:
@@ -849,7 +872,7 @@ func cancel_selection():
 		if ui:
 			ui.update_message("已取消选择，请点击己方弹珠")
 		state_changed.emit(current_state)
-		return  # 这里的 return 是正确的，避免执行后面的通用代码
+		return true
 	
 	# 普通球取消选择
 	if selected_marble:
@@ -871,6 +894,7 @@ func cancel_selection():
 	if ui:
 		ui.update_message("已取消选择，请点击己方弹珠")
 	state_changed.emit(current_state)
+	return true
 
 # ── 黄球增益方法 ──
 

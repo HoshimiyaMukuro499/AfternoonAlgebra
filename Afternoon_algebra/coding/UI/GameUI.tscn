@@ -64,8 +64,17 @@ horizontal_alignment = 0
 vertical_alignment = 0
 clip_text = false
 
-[node name="RewindButton" type="Button" parent="UIContainer"]
+[node name="CancelSelectionButton" type="Button" parent="UIContainer"]
 offset_left = 14
+offset_top = 430
+offset_right = 252
+offset_bottom = 488
+theme_override_fonts/font = ExtResource("2_font")
+theme_override_font_sizes/font_size = 24
+text = "取消选择 (Esc)"
+
+[node name="RewindButton" type="Button" parent="UIContainer"]
+offset_left = 270
 offset_top = 430
 offset_right = 526
 offset_bottom = 488

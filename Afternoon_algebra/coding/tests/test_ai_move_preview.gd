@@ -67,7 +67,7 @@ func test_human_move_uses_the_same_serial_queue() -> void:
 	grid.ai_move_tween.custom_step(0.31)
 	assert_eq(m.position, grid.hex_to_world(3, 0), "多步玩家移动应保留每一步动画")
 
-func test_human_red_step_blocks_next_input_and_cancel_while_sliding() -> void:
+func test_human_red_step_blocks_next_input_and_cancel_before_and_after_sliding() -> void:
 	var m := _place(0, MarbleConst.Camp.RED, MarbleConst.MarbleColor.RED)
 	add_child(grid)
 	gm.current_team = MarbleConst.Camp.RED
@@ -85,8 +85,8 @@ func test_human_red_step_blocks_next_input_and_cancel_while_sliding() -> void:
 	grid.ai_move_tween.custom_step(0.001)
 	grid.ai_move_tween.custom_step(0.15)
 	gm.cancel_selection()
-	assert_eq(gm.current_state, GameManager.TurnState.IDLE, "轨迹播完后恢复取消操作")
-	assert_eq(m.get_current_hex(), Vector2.ZERO)
+	assert_eq(gm.current_state, GameManager.TurnState.RED_DIRECTION_PICKING, "第一步已走出，动画播完后仍不能退回起点")
+	assert_eq(m.get_current_hex(), Vector2(1, 0))
 
 func test_ai_preview_rejects_player_power_and_cancel() -> void:
 	var handler = preload("res://InputHandler.gd").new()

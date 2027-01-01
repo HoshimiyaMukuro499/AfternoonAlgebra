@@ -9,6 +9,7 @@ extends CanvasLayer
 @onready var setup_message_label: Label = $"UIContainer/SetupContainer/SetupMessageLabel"
 @onready var formation_label: Label = $"UIContainer/SetupContainer/FormationLabel"
 @onready var formation_timer: Timer = $"FormationTimer"
+@onready var cancel_selection_button: Button = $"UIContainer/CancelSelectionButton"
 @onready var rewind_button: Button = $"UIContainer/RewindButton"
 @onready var victory_actions: CenterContainer = $"VictoryActions"
 @onready var replay_button: Button = $"VictoryActions/ReplayButton"
@@ -24,8 +25,10 @@ func _ready():
 		if btn is Button:
 			btn.pressed.connect(_on_color_button_pressed.bind(i))
 			color_buttons.append(btn)
+	cancel_selection_button.pressed.connect(_on_cancel_selection_pressed)
 	rewind_button.pressed.connect(_on_rewind_pressed)
 	replay_button.pressed.connect(_on_replay_pressed)
+	cancel_selection_button.visible = false
 	rewind_button.visible = false
 	victory_actions.visible = false
 
@@ -55,6 +58,11 @@ func _on_rewind_pressed() -> void:
 	if gm and gm.rewind_one_move():
 		update_message("已悔棋，请重新选择本回合操作")
 
+func _on_cancel_selection_pressed() -> void:
+	var gm = _find_game_manager()
+	if gm:
+		gm.cancel_selection()
+
 func _on_replay_pressed() -> void:
 	var gm = _find_game_manager()
 	if gm:
@@ -63,6 +71,7 @@ func _on_replay_pressed() -> void:
 func show_setup_phase(team: int, remaining: int, is_ai: bool = false):
 	setup_active = true
 	victory_actions.visible = false
+	cancel_selection_button.visible = false
 	rewind_button.visible = false
 	setup_container.visible = true
 	var team_name = "红方" if team == MarbleConst.Camp.RED else "蓝方"
@@ -150,6 +159,7 @@ func show_victory(team_name: String):
 		message_label.text = "%s 获胜！" % team_name
 		message_label.add_theme_color_override("font_color", Color(1, 0.8, 0))
 	rewind_button.visible = false
+	cancel_selection_button.visible = false
 	victory_actions.visible = true
 
 func hide_victory() -> void:
@@ -159,12 +169,15 @@ func hide_victory() -> void:
 	_update_action_buttons(gm)
 
 func _update_action_buttons(gm) -> void:
-	if not rewind_button:
+	if not rewind_button or not cancel_selection_button:
 		return
 	if not gm:
+		cancel_selection_button.visible = false
 		rewind_button.visible = false
 		return
 	var during_game = not gm.setup_phase_active and not gm.tutorial_mode and gm.current_state != GameManager.TurnState.VICTORY
+	cancel_selection_button.visible = not gm.setup_phase_active and gm.current_state != GameManager.TurnState.VICTORY
+	cancel_selection_button.disabled = not gm.can_cancel_selection()
 	rewind_button.visible = during_game
 	rewind_button.disabled = not gm.can_rewind()
 	if gm.current_state != GameManager.TurnState.VICTORY:

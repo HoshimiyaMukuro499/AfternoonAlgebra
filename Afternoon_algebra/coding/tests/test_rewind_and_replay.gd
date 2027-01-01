@@ -106,6 +106,8 @@ func test_ctrl_z_uses_the_rewind_action() -> void:
 	assert_eq(gm.turn_number, 1, "Ctrl+Z 应恢复上一个玩家决策点")
 
 func test_victory_shows_replay_button_and_hides_rewind() -> void:
+	assert_not_null(ui.cancel_selection_button)
+	assert_true(ui.cancel_selection_button.pressed.is_connected(Callable(ui, "_on_cancel_selection_pressed")))
 	assert_not_null(ui.rewind_button)
 	assert_not_null(ui.replay_button)
 	assert_eq(ui.replay_button.text, "再来一局")
@@ -114,6 +116,7 @@ func test_victory_shows_replay_button_and_hides_rewind() -> void:
 	assert_true(ui.victory_actions.visible)
 	assert_true(ui.replay_button.visible)
 	assert_false(ui.rewind_button.visible)
+	assert_false(ui.cancel_selection_button.visible)
 	ui.hide_victory()
 	assert_false(ui.victory_actions.visible)
 	assert_true(gm.has_method("restart_game"))

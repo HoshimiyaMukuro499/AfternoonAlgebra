@@ -163,20 +163,33 @@ func test_red_append_direction_triggers_execution_when_full() -> void:
 
 # ========== 红球取消选择测试 ==========
 
-func test_cancel_red_direction_picking() -> void:
+func test_cancel_red_before_first_direction() -> void:
 	gm.current_state = GameManager.TurnState.RED_DIRECTION_PICKING
 	gm.selected_marble = red_marble
 	gm.red_total_steps = 3
-	gm.red_step_directions = [0, 1]
-	gm.red_current_step_index = 2
+	gm.red_step_directions = []
+	gm.red_current_step_index = 0
+	gm.red_moved_steps = 0
 	
-	gm.cancel_selection()
+	assert_true(gm.can_cancel_selection())
+	assert_true(gm.cancel_selection())
 	
 	assert_eq(gm.current_state, GameManager.TurnState.IDLE, "取消后应回到IDLE状态")
 	assert_null(gm.selected_marble, "应清空选中弹珠")
 	assert_eq(gm.red_total_steps, 0, "应重置步数")
 	assert_eq(gm.red_step_directions.size(), 0, "应清空方向列表")
 	assert_eq(gm.red_current_step_index, 0, "应重置索引")
+
+func test_red_direction_picking_after_a_step_is_not_cancelable() -> void:
+	gm.current_state = GameManager.TurnState.RED_DIRECTION_PICKING
+	gm.selected_marble = red_marble
+	gm.red_total_steps = 3
+	gm.red_step_directions = [0]
+	gm.red_current_step_index = 1
+	gm.red_moved_steps = 1
+	assert_false(gm.can_cancel_selection())
+	assert_false(gm.cancel_selection())
+	assert_eq(gm.red_step_directions.size(), 1)
 
 # ========== 红球方向列表完整流程测试 ==========
 
@@ -341,7 +354,7 @@ func test_red_select_power_from_empty_selection() -> void:
 
 # ========== 红球取消的棋盘状态验证 ==========
 
-func test_red_cancel_restores_position_and_grid() -> void:
+func test_red_cannot_cancel_back_after_moving() -> void:
 	gm.current_state = GameManager.TurnState.MARBLE_SELECTED
 	gm.selected_marble = red_marble
 	gm.red_select_power(3)
@@ -351,11 +364,11 @@ func test_red_cancel_restores_position_and_grid() -> void:
 	_finish_move_animation()
 	# 红球已移动2步到(2,0)
 	
-	gm.cancel_selection()
+	assert_false(gm.can_cancel_selection())
+	assert_false(gm.cancel_selection())
 	
 	# 验证棋盘状态
-	assert_eq(gm.current_state, GameManager.TurnState.IDLE, "取消后→IDLE")
-	assert_eq(red_marble.hex_coord, Vector2(0, 0), "红球回到(0,0)")
-	assert_eq(grid.get_marble_at(0, 0), red_marble, "棋盘上(0,0)有红球")
-	assert_null(grid.get_marble_at(1, 0), "(1,0)应为空")
-	assert_null(grid.get_marble_at(2, 0), "(2,0)应为空")
+	assert_eq(gm.current_state, GameManager.TurnState.RED_DIRECTION_PICKING)
+	assert_eq(red_marble.hex_coord, Vector2(2, 0), "红球保留在已走到的位置")
+	assert_null(grid.get_marble_at(0, 0), "起点不应被恢复")
+	assert_eq(grid.get_marble_at(2, 0), red_marble)
